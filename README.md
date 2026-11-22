@@ -66,6 +66,8 @@ The API key and the partner's sandbox bank login are printed once.
 
 ## Put it on the internet
 
+[DEPLOY-RAILWAY.md](DEPLOY-RAILWAY.md) does it on Railway: four managed services in Singapore, about US$20 a month, no server to look after.
+
 [DEPLOY-AWS.md](DEPLOY-AWS.md) does the same on AWS with Terraform: one EC2 instance, backups, alarms, no SSH.
 
 [DEPLOY.md](DEPLOY.md) is a step-by-step guide for someone who has not deployed anything before:

@@ -1,0 +1,12 @@
+# What `railway up` should not upload. Railway already skips .git and node_modules, and obeys
+# .gitignore as well; this file keeps the research, the screenshots and the AWS route out of the
+# build context too. The Dockerfiles have their own .dockerignore.
+docs/
+reports/
+research_notes/
+infra/
+contracts/artifacts/
+contracts/cache/
+web/dist/
+**/data/
+*.log

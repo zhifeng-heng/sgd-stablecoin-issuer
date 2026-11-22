@@ -17,7 +17,8 @@
     "aws:build-push": "bash scripts/aws/build-push.sh",
     "aws:deploy": "bash scripts/aws/deploy.sh",
     "aws:host-run": "bash scripts/aws/host-run.sh",
-    "aws:create-partner": "node scripts/aws/create-partner.mjs"
+    "aws:create-partner": "node scripts/aws/create-partner.mjs",
+    "railway:vars": "node scripts/railway/vars.mjs"
   },
   "engines": {
     "node": ">=22"
