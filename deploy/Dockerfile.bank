@@ -1,0 +1,13 @@
+# Sandbox reserve bank. Runs the TypeScript source with tsx, as in development.
+FROM node:22.23.4-alpine
+ENV NODE_ENV=production
+WORKDIR /app
+COPY services/bank/package.json services/bank/package-lock.json services/bank/
+RUN cd services/bank && npm ci --omit=dev --no-audit --no-fund && npm cache clean --force
+COPY shared/ shared/
+COPY services/bank/src/ services/bank/src/
+WORKDIR /app/services/bank
+USER node
+EXPOSE 4100
+HEALTHCHECK --interval=10s --timeout=5s --start-period=20s --retries=6 CMD wget -q -O /dev/null http://127.0.0.1:4100/health || exit 1
+CMD ["node_modules/.bin/tsx", "src/server.ts"]

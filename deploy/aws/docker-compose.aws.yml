@@ -1,0 +1,65 @@
+# AWS host override (DEPLOY-AWS.md). On the EC2 instance it is used on top of docker-compose.yml:
+#
+#   docker compose -f docker-compose.yml -f docker-compose.aws.yml up -d --no-build
+#
+# What changes compared with the single-VM route in DEPLOY.md:
+# - Images come from ECR, one tag per release. The host never builds (build: !reset).
+# - The contract deployment record is baked into the issuer image, so the folder mount is dropped.
+# - Logs go to CloudWatch Logs through Docker's awslogs driver. The instance role may write to these
+#   log groups only. `docker compose logs` still works: Docker keeps a local copy.
+# - Each container has a memory ceiling, so one runaway process cannot starve Postgres. The ceilings
+#   are about twice the peaks measured on arm64 (DEPLOY-AWS.md, "Sizing").
+# - The issuer logs each signing key's gas balance every 5 minutes, for the low-gas alarms.
+#
+# Every ${...} comes from the .env file that vanda-up.sh writes from Parameter Store.
+# Needs docker compose 2.24.4 or newer for !reset and !override; the host installs a pinned 5.x.
+
+x-awslogs: &awslogs
+  awslogs-region: ${AWS_REGION:?}
+  awslogs-create-group: "false"
+  # Never block the app if CloudWatch is slow; lines are buffered (up to 4 MB) instead.
+  mode: non-blocking
+  max-buffer-size: 4m
+
+services:
+  postgres:
+    mem_limit: 512m
+    logging:
+      driver: awslogs
+      options:
+        <<: *awslogs
+        awslogs-group: ${LOG_GROUP_PREFIX:?}/postgres
+
+  bank:
+    image: ${IMAGE_REPO_PREFIX:?}/bank:${IMAGE_TAG:?}
+    build: !reset null
+    mem_limit: 384m
+    logging:
+      driver: awslogs
+      options:
+        <<: *awslogs
+        awslogs-group: ${LOG_GROUP_PREFIX:?}/bank
+
+  issuer:
+    image: ${IMAGE_REPO_PREFIX:?}/issuer:${IMAGE_TAG:?}
+    build: !reset null
+    volumes: !override
+      - issuer-data:/app/services/issuer/data
+    environment:
+      GAS_METRIC_INTERVAL_SECONDS: ${GAS_METRIC_INTERVAL_SECONDS:-300}
+    mem_limit: 768m
+    logging:
+      driver: awslogs
+      options:
+        <<: *awslogs
+        awslogs-group: ${LOG_GROUP_PREFIX:?}/issuer
+
+  web:
+    image: ${IMAGE_REPO_PREFIX:?}/web:${IMAGE_TAG:?}
+    build: !reset null
+    mem_limit: 256m
+    logging:
+      driver: awslogs
+      options:
+        <<: *awslogs
+        awslogs-group: ${LOG_GROUP_PREFIX:?}/web

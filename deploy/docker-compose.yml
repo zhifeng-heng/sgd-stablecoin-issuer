@@ -1,0 +1,129 @@
+# Hosting kit: one small VM runs everything except the chain, which is a public RPC.
+#
+#   cd deploy && cp .env.example .env   (fill it in; see DEPLOY.md)
+#   docker compose up -d --build
+#
+# Images: postgres, node and caddy (official images). Only Caddy is reachable from outside (80/443).
+name: vanda
+
+services:
+  postgres:
+    image: postgres:17.10-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in deploy/.env}
+      ISSUER_DB_PASSWORD: ${ISSUER_DB_PASSWORD:?set ISSUER_DB_PASSWORD in deploy/.env}
+      BANK_DB_PASSWORD: ${BANK_DB_PASSWORD:?set BANK_DB_PASSWORD in deploy/.env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./postgres/init.sh:/docker-entrypoint-initdb.d/10-init.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d bank && pg_isready -U postgres -d issuer"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  bank:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.bank
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      HOSTED: "1"
+      HOST: 0.0.0.0
+      PORT: "4100"
+      DATABASE_URL: postgres://bank:${BANK_DB_PASSWORD}@postgres:5432/bank
+      BANK_NAME: ${BANK_NAME:-Sandbox Reserve Bank}
+      BANK_API_KEY: ${BANK_API_KEY:?set BANK_API_KEY in deploy/.env}
+      BANK_WEBHOOK_SECRET: ${BANK_WEBHOOK_SECRET:?set BANK_WEBHOOK_SECRET in deploy/.env}
+      CORS_ORIGINS: ${CORS_ORIGINS:-https://${WEB_DOMAIN}}
+      SANDBOX_FUND_DAILY_LIMIT_CENTS: ${SANDBOX_FUND_DAILY_LIMIT_CENTS:-100000000}
+
+  issuer:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.issuer
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      bank:
+        condition: service_healthy
+    volumes:
+      # contracts/deployments/<CHAIN_ID>.json, written by "npm run deploy:testnet".
+      - ../contracts/deployments:/app/contracts/deployments:ro
+      - issuer-data:/app/services/issuer/data
+    environment:
+      HOSTED: "1"
+      HOST: 0.0.0.0
+      PORT: "4000"
+      DATABASE_URL: postgres://issuer:${ISSUER_DB_PASSWORD}@postgres:5432/issuer
+      PUBLIC_WEB_URL: https://${WEB_DOMAIN:?set WEB_DOMAIN in deploy/.env}
+      PUBLIC_ISSUER_URL: https://${ISSUER_DOMAIN:?set ISSUER_DOMAIN in deploy/.env}
+      PUBLIC_BANK_URL: https://${BANK_DOMAIN:?set BANK_DOMAIN in deploy/.env}
+      CORS_ORIGINS: ${CORS_ORIGINS:-https://${WEB_DOMAIN}}
+      BANK_URL: http://bank:4100
+      ISSUER_WEBHOOK_URL: http://issuer:4000/webhooks/bank
+      BANK_NAME: ${BANK_NAME:-Sandbox Reserve Bank}
+      BANK_API_KEY: ${BANK_API_KEY}
+      BANK_WEBHOOK_SECRET: ${BANK_WEBHOOK_SECRET}
+      TRACKING_SECRET: ${TRACKING_SECRET:?set TRACKING_SECRET in deploy/.env}
+      STAFF_USERS: ${STAFF_USERS:?set STAFF_USERS in deploy/.env}
+      DEMO_PRESENTER_MODE: "0"
+      CHAIN_ID: ${CHAIN_ID:-84532}
+      CHAIN_NAME: ${CHAIN_NAME:-}
+      RPC_URL: ${RPC_URL:?set RPC_URL in deploy/.env}
+      PUBLIC_RPC_URL: ${PUBLIC_RPC_URL:-https://sepolia.base.org}
+      CONFIRMATIONS: ${CONFIRMATIONS:-}
+      BLOCK_TIME_SECONDS: ${BLOCK_TIME_SECONDS:-}
+      CHAIN_POLL_MS: ${CHAIN_POLL_MS:-}
+      LOG_CHUNK_BLOCKS: ${LOG_CHUNK_BLOCKS:-}
+      LOW_GAS_WEI: ${LOW_GAS_WEI:-}
+      ADMIN_PRIVATE_KEY: ${ADMIN_PRIVATE_KEY:?set the six role keys in deploy/.env}
+      MASTER_MINTER_PRIVATE_KEY: ${MASTER_MINTER_PRIVATE_KEY:?}
+      MINTER_PRIVATE_KEY: ${MINTER_PRIVATE_KEY:?}
+      PAUSER_PRIVATE_KEY: ${PAUSER_PRIVATE_KEY:?}
+      COMPLIANCE_PRIVATE_KEY: ${COMPLIANCE_PRIVATE_KEY:?}
+      ATTESTOR_PRIVATE_KEY: ${ATTESTOR_PRIVATE_KEY:?}
+      MINT_INTENT_TTL_SECONDS: ${MINT_INTENT_TTL_SECONDS:-}
+      AUTO_APPROVE_MAX_CENTS: ${AUTO_APPROVE_MAX_CENTS:-}
+      DUAL_APPROVAL_THRESHOLD_CENTS: ${DUAL_APPROVAL_THRESHOLD_CENTS:-}
+      REDEMPTION_APPROVAL_THRESHOLD_CENTS: ${REDEMPTION_APPROVAL_THRESHOLD_CENTS:-}
+      SANDBOX_MAX_OUTSTANDING_CENTS: ${SANDBOX_MAX_OUTSTANDING_CENTS:-}
+      SANDBOX_MAX_FLOWS_PER_DAY: ${SANDBOX_MAX_FLOWS_PER_DAY:-}
+      SESSION_TTL_HOURS: ${SESSION_TTL_HOURS:-}
+      ALLOW_PRIVATE_WEBHOOKS: ${ALLOW_PRIVATE_WEBHOOKS:-0}
+
+  web:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.web
+      args:
+        VITE_ISSUER_URL: https://${ISSUER_DOMAIN}
+        VITE_BANK_URL: https://${BANK_DOMAIN}
+        VITE_PRESENTER_MODE: "0"
+    restart: unless-stopped
+    depends_on:
+      issuer:
+        condition: service_healthy
+    ports:
+      - "${HTTP_PORT:-80}:80"
+      - "${HTTPS_PORT:-443}:443"
+      - "${HTTPS_PORT:-443}:443/udp"
+    environment:
+      WEB_DOMAIN: ${WEB_DOMAIN}
+      ISSUER_DOMAIN: ${ISSUER_DOMAIN}
+      BANK_DOMAIN: ${BANK_DOMAIN}
+      ACME_EMAIL: ${ACME_EMAIL:?set ACME_EMAIL in deploy/.env (Let's Encrypt sends expiry notices there)}
+    volumes:
+      - caddy-data:/data
+      - caddy-config:/config
+
+volumes:
+  pgdata:
+  issuer-data:
+  caddy-data:
+  caddy-config:

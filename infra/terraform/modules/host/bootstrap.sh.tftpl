@@ -1,0 +1,163 @@
+#!/bin/bash
+# First-boot setup of the Vanda sandbox host (Amazon Linux 2023, arm64). EC2 runs this once per
+# instance, as user data; its output is in /var/log/cloud-init-output.log.
+#
+# It prepares the machine only. The stack itself is started by vanda.service from files that
+# scripts/aws/deploy.sh places on the data volume (/data/vanda), so a deploy never needs a new
+# instance. Rendered by Terraform (infra/terraform/modules/host); no secret values in here.
+set -euxo pipefail
+
+REGION="${region}"
+SSM_PATH="${ssm_path}"
+DATA_DEVICE="/dev/disk/by-id/nvme-Amazon_Elastic_Block_Store_${data_volume_id_nodash}"
+COMPOSE_URL="https://github.com/docker/compose/releases/download/v${compose_version}/docker-compose-linux-aarch64"
+COMPOSE_SHA256="${compose_sha256}"
+
+# 1. Network. The Elastic IP is attached a few seconds after launch; until then there is no route out.
+for attempt in $(seq 1 60); do
+  dnf -y makecache && break
+  echo "waiting for the network (attempt $attempt)"
+  sleep 10
+done
+
+# 2. Packages. AL2023 pins its repositories to the release of the AMI; "latest" lets the automatic
+# security updates below find fixes published since the AMI was built.
+echo latest > /etc/dnf/vars/releasever
+dnf -y install docker amazon-cloudwatch-agent dnf-automatic awscli-2 python3
+dnf -y upgrade --security --refresh || echo "first security update pass failed; dnf-automatic retries daily"
+
+# Security updates only, applied automatically once a day. A kernel update needs a reboot to take
+# effect; DEPLOY-AWS.md ("Everyday operations") says when.
+sed -i -e 's/^upgrade_type *=.*/upgrade_type = security/' -e 's/^apply_updates *=.*/apply_updates = yes/' /etc/dnf/automatic.conf
+grep -q '^upgrade_type = security' /etc/dnf/automatic.conf
+grep -q '^apply_updates = yes' /etc/dnf/automatic.conf
+
+# 3. Swap: a safety margin for short memory peaks on a 2 GiB machine, on the root volume.
+if [ ! -f /swapfile ]; then
+  dd if=/dev/zero of=/swapfile bs=1M count=${swap_mb} status=none
+  chmod 600 /swapfile
+  mkswap /swapfile
+fi
+grep -q '^/swapfile ' /etc/fstab || echo '/swapfile none swap defaults 0 0' >> /etc/fstab
+swapon --show=NAME --noheadings | grep -qx /swapfile || swapon /swapfile
+mkdir -p /etc/sysctl.d
+echo 'vm.swappiness = 10' > /etc/sysctl.d/90-vanda-swap.conf
+sysctl --system > /dev/null
+
+# 4. The data volume, mounted at /data. It holds every Docker volume (Postgres, Caddy's
+# certificates, the issuer's files) and the deployed stack, so the instance can be replaced.
+for attempt in $(seq 1 120); do
+  [ -e "$DATA_DEVICE" ] && break
+  [ -e /dev/sdf ] && DATA_DEVICE=/dev/sdf && break
+  echo "waiting for the data volume (attempt $attempt)"
+  sleep 5
+done
+[ -e "$DATA_DEVICE" ] || { echo "the data volume never appeared"; exit 1; }
+# Format only a brand-new, empty volume (blkid exit code 2: no filesystem at all). A volume that
+# already has one, from an earlier instance or a snapshot, is mounted as it is.
+blkid_rc=0
+blkid -p "$DATA_DEVICE" > /dev/null 2>&1 || blkid_rc=$?
+if [ "$blkid_rc" -eq 2 ]; then
+  mkfs.xfs -L vanda-data "$DATA_DEVICE"
+elif [ "$blkid_rc" -ne 0 ]; then
+  echo "blkid could not read $DATA_DEVICE (exit $blkid_rc); refusing to format it"
+  exit 1
+fi
+DATA_UUID=$(blkid -s UUID -o value "$DATA_DEVICE")
+mkdir -p /data
+grep -q "UUID=$DATA_UUID " /etc/fstab || echo "UUID=$DATA_UUID /data xfs defaults,nofail,x-systemd.device-timeout=120s 0 2" >> /etc/fstab
+systemctl daemon-reload
+mountpoint -q /data || mount /data
+mkdir -p /data/docker /data/vanda
+
+# 5. Docker, with all its state on the data volume. It never starts without /data mounted, or the
+# stack would come up with empty databases.
+mkdir -p /etc/docker /etc/systemd/system/docker.service.d
+cat > /etc/docker/daemon.json <<'EOF'
+{
+  "data-root": "/data/docker",
+  "log-driver": "json-file",
+  "log-opts": { "max-size": "10m", "max-file": "3" }
+}
+EOF
+cat > /etc/systemd/system/docker.service.d/10-vanda-data.conf <<'EOF'
+[Unit]
+RequiresMountsFor=/data
+EOF
+
+# The compose plugin is not packaged for AL2023: a pinned release, checked against its checksum.
+curl -fsSL --retry 5 -o /tmp/docker-compose "$COMPOSE_URL"
+echo "$COMPOSE_SHA256  /tmp/docker-compose" | sha256sum -c -
+install -D -m 0755 /tmp/docker-compose /usr/local/lib/docker/cli-plugins/docker-compose
+rm -f /tmp/docker-compose
+
+# 6. What the stack's scripts need to find everything else (all other settings are in Parameter Store).
+mkdir -p /etc/vanda
+cat > /etc/vanda/host.env <<EOF
+AWS_REGION=$REGION
+SSM_PATH=$SSM_PATH
+EOF
+
+# 7. The stack, at boot and on every deploy (scripts/aws/deploy.sh runs "systemctl restart vanda").
+cat > /etc/systemd/system/vanda.service <<'EOF'
+[Unit]
+Description=Vanda sandbox stack (docker compose, files in /data/vanda)
+Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+RequiresMountsFor=/data
+ConditionPathExists=/data/vanda/bin/vanda-up.sh
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/bash /data/vanda/bin/vanda-up.sh
+TimeoutStartSec=20min
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
+# Nightly pg_dump of both databases to S3 (only when the backup bucket is configured).
+cat > /etc/systemd/system/vanda-backup.service <<'EOF'
+[Unit]
+Description=Vanda sandbox: pg_dump of both databases to S3
+Requires=docker.service
+After=docker.service vanda.service
+RequiresMountsFor=/data
+ConditionPathExists=/data/vanda/bin/vanda-backup.sh
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash /data/vanda/bin/vanda-backup.sh
+EOF
+cat > /etc/systemd/system/vanda-backup.timer <<'EOF'
+[Unit]
+Description=Nightly Vanda sandbox database backup
+
+[Timer]
+OnCalendar=*-*-* ${backup_time_utc} UTC
+RandomizedDelaySec=10min
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+EOF
+
+# 8. CloudWatch agent: memory, swap and disk use as metrics (the alarms watch them). Container
+# logs do not go through the agent: Docker's awslogs driver sends them (docker-compose.aws.yml).
+cat > /opt/aws/amazon-cloudwatch-agent/etc/vanda.json <<'EOF'
+${cwagent_config}
+EOF
+/opt/aws/amazon-cloudwatch-agent/bin/amazon-cloudwatch-agent-ctl -a fetch-config -m ec2 -s \
+  -c file:/opt/aws/amazon-cloudwatch-agent/etc/vanda.json
+
+# 9. Start everything. A replacement instance finds the stack on the data volume and starts it now.
+systemctl daemon-reload
+systemctl enable --now amazon-ssm-agent
+systemctl enable --now docker
+systemctl enable --now dnf-automatic.timer
+systemctl enable --now vanda-backup.timer
+systemctl enable vanda.service
+systemctl start vanda.service || echo "vanda.service failed; see: journalctl -u vanda"
+echo "vanda host bootstrap finished"

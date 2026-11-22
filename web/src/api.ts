@@ -1,0 +1,266 @@
+import type {
+  ApiError,
+  AppState,
+  BankAccount,
+  BankTransferBody,
+  BankTxn,
+  Cents,
+  CreateCustomerBody,
+  CreateRedemptionBody,
+  Customer,
+  EventMap,
+  Hex,
+  MintRequest,
+  Redemption,
+} from "../../shared/types";
+import type {
+  ApiRequestRecord,
+  CreateMintBody,
+  CreatePartnerBody,
+  CreateRedemptionV1Body,
+  CreateWalletBody,
+  FlowView,
+  MintView,
+  Partner,
+  PartnerCredentials,
+  PartnerWallet,
+  PublicConfig,
+  StaffUser,
+  WebhookDelivery,
+  WebhookEndpoint,
+} from "../../shared/api-v1";
+import { uuid } from "./format";
+import { clearStaff } from "./session";
+
+const env = import.meta.env;
+const trimSlash = (url: string) => url.replace(/\/+$/, "");
+
+export const ISSUER_URL: string = trimSlash(env.VITE_ISSUER_URL ?? "http://localhost:4000");
+export const BANK_URL: string = trimSlash(env.VITE_BANK_URL ?? "http://localhost:4100");
+/** Local `npm run demo` only: the showroom works without logins, using the tokens below. */
+export const PRESENTER_MODE: boolean = env.VITE_PRESENTER_MODE === "1";
+export const ADMIN_TOKEN: string = env.VITE_ADMIN_TOKEN ?? "";
+
+function readApproverTokens(): Record<string, string> {
+  try {
+    const parsed = JSON.parse(env.VITE_APPROVER_TOKENS ?? "{}");
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+/** Presenter mode only: each officer's token, so one presenter can play both officers. */
+export const APPROVER_TOKENS: Record<string, string> = PRESENTER_MODE ? readApproverTokens() : {};
+
+export class ApiFailure extends Error {
+  constructor(
+    public code: string,
+    message: string,
+    public status: number,
+  ) {
+    super(message);
+  }
+}
+
+type CallInit = Omit<RequestInit, "body"> & { json?: unknown; headers?: Record<string, string> };
+
+async function call<T>(base: string, path: string, init: CallInit = {}): Promise<T> {
+  const { json, headers: given, ...rest } = init;
+  const headers: Record<string, string> = { ...(given ?? {}) };
+  let body: string | undefined;
+  if ("json" in init) {
+    headers["content-type"] = "application/json";
+    body = JSON.stringify(json ?? {});
+  }
+  let res: Response;
+  try {
+    res = await fetch(base + path, { ...rest, headers, body });
+  } catch {
+    throw new ApiFailure("unreachable", `Could not reach ${base}. Is the service running?`, 0);
+  }
+  const text = await res.text();
+  let parsed: unknown = null;
+  try {
+    parsed = text ? JSON.parse(text) : null;
+  } catch {
+    /* non-JSON body, handled below */
+  }
+  if (!res.ok) {
+    const err = parsed as Partial<ApiError> | null;
+    throw new ApiFailure(err?.error ?? "http_error", err?.message ?? `${res.status} ${res.statusText}`, res.status);
+  }
+  return parsed as T;
+}
+
+export const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+/* ───────────────────────── Staff and presenter auth ───────────────────────── */
+
+/** How a page proves who it is to the issuer's internal API. */
+export type Auth = { kind: "staff"; token: string } | { kind: "presenter" };
+
+type Purpose = "read" | "admin" | { approver: string };
+
+function authHeaders(auth: Auth, purpose: Purpose): Record<string, string> {
+  if (auth.kind === "staff") return { authorization: `Bearer ${auth.token}` };
+  if (typeof purpose === "object") return { "x-approver-token": APPROVER_TOKENS[purpose.approver] ?? "" };
+  return ADMIN_TOKEN ? { "x-admin-token": ADMIN_TOKEN } : {};
+}
+
+export const authKey = (auth: Auth) => (auth.kind === "staff" ? `staff:${auth.token}` : "presenter");
+
+export interface ApprovalQueue {
+  mints: MintRequest[];
+  redemptions: Redemption[];
+}
+
+/** The issuer's internal API (/api), as staff or as the presenter. A 401 ends the staff session. */
+export function issuerApi(auth: Auth) {
+  const send = async <T>(path: string, purpose: Purpose, init: CallInit = {}): Promise<T> => {
+    try {
+      return await call<T>(ISSUER_URL, path, { ...init, headers: { ...authHeaders(auth, purpose), ...(init.headers ?? {}) } });
+    } catch (e) {
+      if (auth.kind === "staff" && e instanceof ApiFailure && e.status === 401) clearStaff();
+      throw e;
+    }
+  };
+  const post = <T>(path: string, json: unknown, purpose: Purpose) => send<T>(path, purpose, { method: "POST", json });
+
+  // With a staff login the approver comes from the session. In presenter mode the old body is kept.
+  const approverBody = (approverId: string | undefined, extra: Record<string, unknown> = {}) =>
+    auth.kind === "presenter" && approverId ? { approverId, ...extra } : extra;
+  const approverPurpose = (approverId: string | undefined): Purpose =>
+    auth.kind === "presenter" && approverId ? { approver: approverId } : "read";
+
+  return {
+    auth,
+    streamUrl: (since: number) =>
+      `${ISSUER_URL}/api/events/stream?since=${since}` +
+      (auth.kind === "staff" ? `&access_token=${encodeURIComponent(auth.token)}` : ""),
+
+    state: () => send<AppState>("/api/state", "read"),
+    me: () => send<{ user: StaffUser }>("/api/auth/me", "read"),
+    logout: () => post<{ ok: true }>("/api/auth/logout", {}, "read"),
+
+    createCustomer: (body: CreateCustomerBody) => post<{ customer: Customer }>("/api/customers", body, "admin"),
+    sampleListedWallet: () => send<{ address: Hex; listedName: string }>("/api/sanctions/sample-listed-wallet", "read"),
+    redeem: (body: CreateRedemptionBody) => post<{ redemption: Redemption }>("/api/redemptions", body, "admin"),
+
+    approvals: () => send<ApprovalQueue>("/api/approvals", "read"),
+    approveMint: (id: string, approverId?: string) =>
+      post<{ mintRequest: MintRequest }>(`/api/mint-requests/${id}/approve`, approverBody(approverId), approverPurpose(approverId)),
+    rejectMint: (id: string, reason: string, approverId?: string) =>
+      post<{ mintRequest: MintRequest }>(
+        `/api/mint-requests/${id}/reject`,
+        approverBody(approverId, { reason }),
+        approverPurpose(approverId),
+      ),
+    approveRedemption: (id: string, approverId?: string) =>
+      post<{ redemption: Redemption }>(`/api/redemptions/${id}/approve`, approverBody(approverId), approverPurpose(approverId)),
+    rejectRedemption: (id: string, reason: string, approverId?: string) =>
+      post<{ redemption: Redemption }>(
+        `/api/redemptions/${id}/reject`,
+        approverBody(approverId, { reason }),
+        approverPurpose(approverId),
+      ),
+
+    freeze: (address: Hex) => post<{ txHash: Hex }>("/api/controls/freeze", { address }, "admin"),
+    unfreeze: (address: Hex) => post<{ txHash: Hex }>("/api/controls/unfreeze", { address }, "admin"),
+    pause: () => post<{ txHash: Hex }>("/api/controls/pause", {}, "admin"),
+    unpause: () => post<{ txHash: Hex }>("/api/controls/unpause", {}, "admin"),
+    setAllowance: (allowanceCents: Cents) =>
+      post<{ txHash: Hex }>("/api/controls/minter-allowance", { allowanceCents }, "admin"),
+    unbackedMint: (amountCents: Cents) =>
+      post<EventMap["guard.unbacked_mint.rejected"]>("/api/guards/unbacked-mint", { amountCents }, "admin"),
+
+    partners: () => send<{ partners: Partner[] }>("/api/partners", "admin"),
+    createPartner: (body: CreatePartnerBody) => post<PartnerCredentials>("/api/partners", body, "admin"),
+    rotateKey: (id: string) => post<{ apiKey: string; prefix: string }>(`/api/partners/${id}/api-keys`, {}, "admin"),
+  };
+}
+
+export type IssuerApi = ReturnType<typeof issuerApi>;
+
+export const staffAuth = {
+  login: (username: string, password: string) =>
+    call<{ token: string; user: StaffUser; expiresAt: string }>(ISSUER_URL, "/api/auth/login", {
+      method: "POST",
+      json: { username, password },
+    }),
+};
+
+/* ───────────────────────── Public, no login ───────────────────────── */
+
+export const publicApi = {
+  config: () => call<PublicConfig>(ISSUER_URL, "/v1/config"),
+  flow: (id: string, t: string) =>
+    call<FlowView>(ISSUER_URL, `/v1/flows/${encodeURIComponent(id)}?t=${encodeURIComponent(t)}`),
+  flowStreamUrl: (id: string, t: string) =>
+    `${ISSUER_URL}/v1/flows/${encodeURIComponent(id)}/stream?t=${encodeURIComponent(t)}`,
+  docsUrl: `${ISSUER_URL}/v1/docs`,
+  openApiUrl: `${ISSUER_URL}/v1/openapi.json`,
+};
+
+/* ───────────────────────── Partner API (/v1, Bearer API key) ───────────────────────── */
+
+export interface ChainBalance {
+  address: Hex;
+  balanceCents: Cents;
+  frozen: boolean;
+}
+
+export function partnerApi(apiKey: string) {
+  const headers = (extra: Record<string, string> = {}) => ({ authorization: `Bearer ${apiKey}`, ...extra });
+  const get = <T>(path: string) => call<T>(ISSUER_URL, path, { headers: headers() });
+  const post = <T>(path: string, json: unknown) =>
+    call<T>(ISSUER_URL, path, { method: "POST", json, headers: headers({ "idempotency-key": uuid() }) });
+
+  return {
+    streamUrl: `${ISSUER_URL}/v1/events/stream`,
+    streamHeaders: headers(),
+
+    partner: () => get<{ partner: Partner }>("/v1/partner"),
+    wallets: () => get<{ wallets: PartnerWallet[] }>("/v1/wallets"),
+    createWallet: (body: CreateWalletBody) => post<{ wallet: PartnerWallet }>("/v1/wallets", body),
+    mints: (limit = 50) => get<{ mints: MintView[] }>(`/v1/mints?limit=${limit}`),
+    mint: (id: string) => get<{ mint: MintView }>(`/v1/mints/${encodeURIComponent(id)}`),
+    createMint: (body: CreateMintBody) => post<{ mint: MintView }>("/v1/mints", body),
+    redemptions: (limit = 50) => get<{ redemptions: Redemption[] }>(`/v1/redemptions?limit=${limit}`),
+    createRedemption: (body: CreateRedemptionV1Body) => post<{ redemption: Redemption }>("/v1/redemptions", body),
+    balances: () => get<{ wallets: ChainBalance[] }>("/v1/balances"),
+    endpoints: () => get<{ endpoints: WebhookEndpoint[] }>("/v1/webhook-endpoints"),
+    createEndpoint: (url: string) =>
+      post<{ endpoint: WebhookEndpoint; secret: string }>("/v1/webhook-endpoints", { url }),
+    deleteEndpoint: (id: string) =>
+      call<{ ok: true }>(ISSUER_URL, `/v1/webhook-endpoints/${encodeURIComponent(id)}`, {
+        method: "DELETE",
+        headers: headers(),
+      }),
+    deliveries: (limit = 50) => get<{ deliveries: WebhookDelivery[] }>(`/v1/webhook-deliveries?limit=${limit}`),
+    requests: (limit = 50) => get<{ requests: ApiRequestRecord[] }>(`/v1/requests?limit=${limit}`),
+  };
+}
+
+export type PartnerApi = ReturnType<typeof partnerApi>;
+
+/* ───────────────────────── Sandbox bank, as the customer's own banking app ───────────────────────── */
+
+export function bankApi(base: string = BANK_URL) {
+  const root = trimSlash(base);
+  return {
+    openAccount: (ownerName: string) =>
+      call<{ account: BankAccount; accountSecret: string }>(root, "/accounts", { method: "POST", json: { ownerName } }),
+    fund: (id: string, secret: string, amountCents: Cents) =>
+      call<{ account: BankAccount; txn: BankTxn }>(root, `/accounts/${id}/sandbox-fund`, {
+        method: "POST",
+        json: { amountCents },
+        headers: { "x-account-secret": secret },
+      }),
+    account: (id: string, secret: string) =>
+      call<{ account: BankAccount }>(root, `/accounts/${id}`, { headers: { "x-account-secret": secret } }),
+    transfer: (secret: string, body: BankTransferBody) =>
+      call<{ txn: BankTxn }>(root, "/transfers", { method: "POST", json: body, headers: { "x-account-secret": secret } }),
+  };
+}
+
+export const bank = bankApi();

@@ -1,0 +1,26 @@
+{
+  "name": "stablecoin-issuer-core",
+  "version": "0.1.0",
+  "private": true,
+  "license": "UNLICENSED",
+  "type": "module",
+  "description": "Issuer core: onboarding, sanctions screening, mint and redemption flows, ledger, reconciliation, chain access.",
+  "scripts": {
+    "start": "tsx src/server.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@electric-sql/pglite": "0.5.11",
+    "@fastify/cors": "11.3.1",
+    "fastify": "5.12.7",
+    "pg": "8.23.1",
+    "tsx": "4.23.15",
+    "viem": "2.57.8",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.5",
+    "@types/pg": "8.15.5",
+    "typescript": "5.9.3"
+  }
+}

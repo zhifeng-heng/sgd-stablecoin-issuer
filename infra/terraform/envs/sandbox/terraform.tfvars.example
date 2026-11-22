@@ -1,0 +1,46 @@
+# Copy to terraform.tfvars (kept out of version control) and fill in. Nothing in here is secret:
+# secrets go to Parameter Store with scripts/aws/put-secrets.mjs, never through Terraform.
+
+region = "ap-southeast-1" # Singapore
+
+# The three names on the internet. They must be in a domain you control.
+web_hostname  = "sandbox.example.com"
+api_hostname  = "api.sandbox.example.com"
+bank_hostname = "bank.sandbox.example.com"
+
+# Let's Encrypt sends certificate notices here.
+acme_email = "you@example.com"
+
+# Alarms and budget warnings go here. AWS sends two "confirm subscription" emails: click both.
+alert_email = "you@example.com"
+
+# DNS. Pick one:
+#   "route53"  - your domain is a Route 53 hosted zone; Terraform creates the three A records.
+#   "external" - DNS is elsewhere (Cloudflare, Namecheap, ...); Terraform prints the records to add.
+dns_mode        = "external"
+route53_zone_id = "" # e.g. "Z0123456789ABCDEFGHIJ", only for dns_mode = "route53"
+
+# The machine. t4g.small: 2 arm64 vCPUs, 2 GiB memory. DEPLOY-AWS.md ("Sizing") has the measurements.
+# instance_type  = "t4g.small"
+# cpu_credits    = "unlimited" # or "standard": never billed extra, slowed down when out of credits
+# data_volume_gb = 20
+
+# Money: warn me when the whole AWS account is heading past this a month.
+# monthly_budget_usd = 50
+
+# Backups (defaults shown).
+# snapshot_retention_days = 7
+# pg_dump_backups         = true
+# pg_dump_retention_days  = 30
+
+# Chain (defaults: Base Sepolia).
+# chain_id       = 84532
+# public_rpc_url = "https://sepolia.base.org"
+
+# Optional tuning from deploy/.env.example, never secrets:
+# extra_settings = {
+#   CONFIRMATIONS  = "2"
+#   CHAIN_POLL_MS  = "4000"
+#   LOG_CHUNK_BLOCKS = "10"
+#   BANK_NAME      = "Sandbox Reserve Bank"
+# }

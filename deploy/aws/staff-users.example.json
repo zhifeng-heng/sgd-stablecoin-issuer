@@ -1,0 +1,5 @@
+[
+  { "username": "alicia", "displayName": "Alicia Tan", "roles": ["treasury"], "password": "change-me-please-1" },
+  { "username": "ben", "displayName": "Ben Koh", "roles": ["compliance"], "password": "change-me-please-2" },
+  { "username": "admin", "displayName": "Platform admin", "roles": ["admin"], "password": "change-me-please-3" }
+]

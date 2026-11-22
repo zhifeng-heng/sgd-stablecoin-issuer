@@ -1,0 +1,15 @@
+# Build context is the project root; only what the images need goes in.
+**/node_modules
+**/data
+**/dist
+.demo-env.json
+.env*
+deploy/.env
+.staff-users.json
+infra
+contracts/artifacts
+contracts/cache
+reports
+research_notes
+docs
+*.log

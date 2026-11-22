@@ -1,0 +1,234 @@
+import { useEffect, useState } from "react";
+import type { CheckResult } from "../../../../shared/types";
+import { errorText, publicApi, type ApprovalQueue } from "../../api";
+import { fromMint, fromRedemption, isPolicy, policyReason, verdictFor, type ApprovalItem } from "../../approvals";
+import { amount, clock, plural, sgd, short, stopwatch } from "../../format";
+import { Link, trackerHref, trackerParams } from "../../router";
+import type { StaffSession } from "../../session";
+import { useNow } from "../../useFlow";
+import type { Demo } from "../../useDemo";
+import { Icon } from "../../components/Glyphs";
+import { Alert, Pill, Prose, useAction } from "../../components/ui";
+
+/** A redemption's checks live in its FlowView, read through the same capability link the partner has. */
+function useFlowChecks(trackingUrl: string, enabled: boolean, lastSeq: number): CheckResult[] | null {
+  const [checks, setChecks] = useState<CheckResult[] | null>(null);
+  useEffect(() => {
+    const p = trackerParams(trackingUrl);
+    if (!enabled || !p) return;
+    let cancelled = false;
+    publicApi
+      .flow(p.id, p.t)
+      .then((v) => !cancelled && setChecks(v.steps.find((s) => s.key === "checks")?.checks ?? null))
+      .catch(() => !cancelled && setChecks(null));
+    return () => {
+      cancelled = true;
+    };
+  }, [trackingUrl, enabled, lastSeq]);
+  return checks;
+}
+
+function QueueItem({ demo, session, item, now }: { demo: Demo; session: StaffSession; item: ApprovalItem; now: number }) {
+  const state = demo.state!;
+  const { policy, token } = state.config;
+  const act = useAction();
+  const [rejecting, setRejecting] = useState(false);
+  const [reason, setReason] = useState("");
+  const [done, setDone] = useState<string | null>(null);
+  const flowChecks = useFlowChecks(item.trackingUrl, item.kind === "redemption", state.lastSeq);
+  const checks = item.checks ?? flowChecks;
+
+  const partner = state.customers.find((c) => c.id === item.customerId);
+  const verdict = verdictFor(item, session.user, policy);
+  const isMint = item.kind === "mint";
+
+  const approve = () =>
+    act.run("approve", async () => {
+      await (isMint ? demo.api.approveMint(item.id) : demo.api.approveRedemption(item.id));
+      setDone("Approval recorded.");
+    });
+  const reject = () =>
+    act.run("reject", async () => {
+      const why = reason.trim();
+      if (!why) throw new Error("Say why, in a sentence. The partner sees this reason.");
+      await (isMint ? demo.api.rejectMint(item.id, why) : demo.api.rejectRedemption(item.id, why));
+      setDone(isMint ? "Rejected. The money goes back to the partner's bank." : "Rejected. The coins go back to the partner's wallet.");
+      setRejecting(false);
+    });
+
+  return (
+    <li className={`q-item ${item.kind}`}>
+      <header className="q-head">
+        <span className={`q-kind ${item.kind}`}>
+          <Icon name={isMint ? "cube" : "flame"} size={15} />
+          {isMint ? "Issue coins" : "Redeem coins"}
+        </span>
+        <span className="q-age">
+          <Icon name="clock" size={13} /> waiting {stopwatch(now - Date.parse(item.createdAt))}
+        </span>
+      </header>
+
+      <div className="q-main">
+        <p className="q-amount">
+          {isMint ? (
+            <span className="cash-ink">{sgd(item.amountCents)}</span>
+          ) : (
+            <span className="coin-ink">
+              {amount(item.amountCents)} <small>{token.symbol}</small>
+            </span>
+          )}
+        </p>
+        <p className="q-who">
+          <b>{partner?.legalName ?? "Unknown partner"}</b>
+          <span className="mono">wallet {short(item.walletAddress)}</span>
+        </p>
+        <p className="hint">{policyReason(item, policy)}</p>
+      </div>
+
+      {checks && checks.length > 0 && (
+        <ul className="q-checks" aria-label="Automatic checks">
+          {checks.map((c) => (
+            <li key={c.name} className={c.ok ? "ok" : "bad"}>
+              <Icon name={c.ok ? "check" : "cross"} size={14} />
+              <span>
+                {c.name}
+                <small>
+                  <Prose text={c.detail} />
+                </small>
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <div className="q-approvals">
+        <span className="q-count">
+          {item.approvals.length} of {item.requiredApprovals} {plural(item.requiredApprovals, "approval")}
+        </span>
+        {item.approvals.map((a) => (
+          <Pill key={a.approverId + a.at} tone="done" icon={isPolicy(a) ? "book" : "check"} word={`${a.approverLabel} · ${clock(a.at)}`} />
+        ))}
+      </div>
+
+      <p className={`q-verdict tone-${verdict.tone}`}>
+        <Icon name={verdict.canApprove ? "keys" : verdict.tone === "wait" ? "clock" : "eye"} size={15} />
+        {verdict.note}
+      </p>
+
+      {done && (
+        <p className="result active" role="status">
+          <Icon name="check" size={15} />
+          {done}
+        </p>
+      )}
+      {act.error && <Alert text={act.error} onClose={act.clear} />}
+
+      {rejecting ? (
+        <div className="q-reject">
+          <label>
+            Reason for rejecting
+            <textarea
+              rows={2}
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              placeholder="e.g. Amount does not match the partner's order"
+              autoFocus
+            />
+          </label>
+          <div className="actions">
+            <button className="btn danger" onClick={reject} disabled={act.busy !== null}>
+              {act.busy === "reject" ? "Rejecting…" : isMint ? "Reject and refund" : "Reject and return the coins"}
+            </button>
+            <button className="btn ghost" onClick={() => setRejecting(false)} disabled={act.busy !== null}>
+              Cancel
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className="actions q-actions">
+          <button className="btn primary big" onClick={approve} disabled={!verdict.canApprove || act.busy !== null}>
+            <Icon name="check" size={16} />
+            {act.busy === "approve" ? "Approving…" : "Approve"}
+          </button>
+          <button className="btn danger big" onClick={() => setRejecting(true)} disabled={!verdict.canReject || act.busy !== null}>
+            <Icon name="cross" size={16} />
+            Reject
+          </button>
+          <Link className="btn ghost" href={trackerHref(item.trackingUrl)}>
+            Open tracker <Icon name="arrow" size={14} />
+          </Link>
+        </div>
+      )}
+    </li>
+  );
+}
+
+/** Everything waiting for an officer, live. Refetched on every event the issuer emits. */
+export function Queue({ demo, session }: { demo: Demo; session: StaffSession }) {
+  const state = demo.state!;
+  const [queue, setQueue] = useState<ApprovalQueue | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    demo.api
+      .approvals()
+      .then((q) => {
+        if (cancelled) return;
+        setQueue(q);
+        setError(null);
+      })
+      .catch((e) => !cancelled && setError(errorText(e)));
+    return () => {
+      cancelled = true;
+    };
+  }, [demo.api, state.lastSeq]);
+
+  const items: ApprovalItem[] = queue
+    ? [...queue.mints.map(fromMint), ...queue.redemptions.map(fromRedemption)].sort((a, b) =>
+        a.createdAt < b.createdAt ? -1 : 1,
+      )
+    : [];
+  const now = useNow(items.length > 0);
+  const roles = session.user.roles.filter((r) => r !== "admin");
+
+  return (
+    <section className="panel queue" aria-labelledby="queue-title">
+      <header className="section-head row">
+        <div>
+          <h2 id="queue-title">Waiting for approval</h2>
+          <p>
+            {roles.length
+              ? `You approve as ${roles.map((r) => state.config.policy.approvers.find((a) => a.id === r)?.label ?? r).join(" and ")}. Oldest first.`
+              : "Your login has no approver role. You can see the queue but not approve."}
+          </p>
+        </div>
+        {queue && (
+          <Pill tone={items.length ? "wait" : "done"} word={items.length ? `${items.length} waiting` : "Queue clear"} />
+        )}
+      </header>
+      {error && <Alert text={error} />}
+      {!queue && !error && <p className="empty">Loading the queue…</p>}
+      {queue && items.length === 0 && (
+        <div className="q-empty">
+          <Icon name="check" size={22} />
+          <p>
+            Nothing is waiting.{" "}
+            {state.config.policy.autoApproveMaxCents > 0
+              ? `Mints above ${sgd(state.config.policy.autoApproveMaxCents)}`
+              : "Every mint"}{" "}
+            and redemptions above {sgd(state.config.policy.redemptionApprovalThresholdCents)} appear here the moment
+            their checks pass. This page updates by itself.
+          </p>
+        </div>
+      )}
+      {items.length > 0 && (
+        <ol className="q-list">
+          {items.map((item) => (
+            <QueueItem key={item.id} demo={demo} session={session} item={item} now={now} />
+          ))}
+        </ol>
+      )}
+    </section>
+  );
+}
