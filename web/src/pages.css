@@ -1894,6 +1894,7 @@
   color: var(--ink);
   tab-size: 2;
   counter-reset: cv;
+  font-variant-ligatures: none; /* `===` stays three characters */
 }
 .cv code {
   display: block;

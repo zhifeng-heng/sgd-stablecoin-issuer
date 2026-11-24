@@ -3,7 +3,8 @@ import type { WebhookEndpoint } from "../../../../shared/api-v1";
 import { clock, mask, stamp } from "../../format";
 import { trackerHref, TrackerLink } from "../../router";
 import { Icon } from "../../components/Glyphs";
-import { Alert, CodeBlock, CopyField, useAction } from "../../components/ui";
+import { Alert, CopyField, useAction } from "../../components/ui";
+import { CodeHead, CodeView } from "../../components/CodeView";
 import { DeliveryResult, HttpPill } from "../tracker/Panels";
 import type { PartnerLoad } from "./usePartner";
 
@@ -189,7 +190,12 @@ export function Hooks({ load }: { load: PartnerLoad }) {
           Each webhook carries <code>x-vanda-event-id</code>, <code>x-vanda-timestamp</code> and{" "}
           <code>x-vanda-signature: v1=&lt;hex HMAC-SHA256 of "timestamp.body"&gt;</code>, made with the endpoint's secret.
         </p>
-        <CodeBlock title="verify.mjs" code={VERIFY} />
+        <CodeView
+          code={VERIFY}
+          lang="js"
+          label="Checking a webhook's signature, in Node.js"
+          head={<CodeHead file="verify.mjs" lang="js" icon="shield" code={VERIFY} canDownload />}
+        />
       </article>
     </div>
   );

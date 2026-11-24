@@ -3,8 +3,7 @@ import type { Partner, PublicConfig } from "../../../../shared/api-v1";
 import { ISSUER_URL, publicApi } from "../../api";
 import { mask, sgd, sgdShort, short } from "../../format";
 import { Icon, type GlyphName } from "../../components/Glyphs";
-import { CodeView, type CodeViewHandle, type Lang } from "../../components/CodeView";
-import { CopyButton } from "../../components/ui";
+import { CodeHead, CodeView, type CodeViewHandle, type Lang } from "../../components/CodeView";
 
 interface Values {
   issuer: string;
@@ -197,15 +196,6 @@ function guides(amountCents: number): Guide[] {
   ];
 }
 
-function download(name: string, text: string) {
-  const url = URL.createObjectURL(new Blob([text], { type: "text/plain" }));
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = name;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-
 export function Quickstart({ partner, apiKey, config }: { partner: Partner; apiKey: string; config: PublicConfig | null }) {
   const [reveal, setReveal] = useState(false);
   const [which, setWhich] = useState<Recipe>("mint");
@@ -321,28 +311,21 @@ export function Quickstart({ partner, apiKey, config }: { partner: Partner; apiK
             lang={g.lang}
             label={g.title}
             head={
-              <>
-                <span className="cv-file">
-                  <Icon name={g.icon} size={14} />
-                  {g.file}
-                  <span className="cv-lang">{g.lang === "shell" ? "bash" : "Node.js"}</span>
-                </span>
-                <span className="cv-tools">
-                  {which === "mint" && (
+              <CodeHead
+                file={g.file}
+                lang={g.lang}
+                icon={g.icon}
+                code={code}
+                canDownload={which === "redeem"}
+                tools={
+                  which === "mint" && (
                     <label className="switch small">
                       <input type="checkbox" checked={reveal} onChange={(e) => setReveal(e.target.checked)} />
                       <span>Show key</span>
                     </label>
-                  )}
-                  {which === "redeem" && (
-                    <button type="button" className="btn ghost tiny" onClick={() => download(g.file, code)}>
-                      <Icon name="arrow" size={13} />
-                      Download
-                    </button>
-                  )}
-                  <CopyButton text={code} what={g.file} />
-                </span>
-              </>
+                  )
+                }
+              />
             }
           />
         )}

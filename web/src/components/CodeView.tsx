@@ -1,7 +1,9 @@
 import { forwardRef, useImperativeHandle, useRef, type ReactNode } from "react";
+import { Icon, type GlyphName } from "./Glyphs";
+import { CopyButton } from "./ui";
 
 /*
- * Code with colours and line numbers, for the two runnable samples. A small left-to-right scanner per
+ * Code with colours and line numbers, for the partner portal's samples. A small left-to-right scanner per
  * line is enough for shell and JavaScript as written here; no highlighter dependency. Copying is done
  * from the plain string elsewhere, and line numbers are drawn by CSS so a selection never picks them up.
  */
@@ -74,6 +76,56 @@ function scan(line: string, lang: Lang): Tok[] {
   }
   flush();
   return out;
+}
+
+/** Saves `text` as a file called `name`, from the browser. */
+export function download(name: string, text: string) {
+  const url = URL.createObjectURL(new Blob([text], { type: "text/plain" }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+/**
+ * The bar above a sample: its file name and language, then any extra tools, Download when it is a file
+ * to keep, and Copy. `code` is what Copy and Download take, which may differ from what is on screen.
+ */
+export function CodeHead({
+  file,
+  lang,
+  icon,
+  code,
+  canDownload = false,
+  tools,
+}: {
+  file: string;
+  lang: Lang;
+  icon: GlyphName;
+  code: string;
+  canDownload?: boolean;
+  tools?: ReactNode;
+}) {
+  return (
+    <>
+      <span className="cv-file">
+        <Icon name={icon} size={14} />
+        {file}
+        <span className="cv-lang">{lang === "shell" ? "bash" : "Node.js"}</span>
+      </span>
+      <span className="cv-tools">
+        {tools}
+        {canDownload && (
+          <button type="button" className="btn ghost tiny" onClick={() => download(file, code)}>
+            <Icon name="arrow" size={13} />
+            Download
+          </button>
+        )}
+        <CopyButton text={code} what={file} />
+      </span>
+    </>
+  );
 }
 
 export interface CodeViewHandle {
