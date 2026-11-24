@@ -7,7 +7,7 @@ import { Controls } from "../components/Controls";
 import { LoginForm, Nav, Waiting } from "../components/Nav";
 import { Alert, useAction } from "../components/ui";
 import { Keys, Partners } from "./console/Admin";
-import { Overview } from "./console/Overview";
+import { BooksTab, Overview } from "./console/Overview";
 import { Queue } from "./console/Queue";
 
 /*
@@ -20,10 +20,11 @@ import { Queue } from "./console/Queue";
  * works as a wall display; every tab that acts on the system asks for a sign-in first.
  */
 
-type TabKey = "overview" | "approvals" | "partners" | "controls" | "keys";
+type TabKey = "overview" | "approvals" | "books" | "partners" | "controls" | "keys";
 const TABS: { key: TabKey; label: string; adminOnly: boolean }[] = [
   { key: "overview", label: "Overview", adminOnly: false },
   { key: "approvals", label: "Approvals", adminOnly: false },
+  { key: "books", label: "Books", adminOnly: false },
   { key: "partners", label: "Partners", adminOnly: true },
   { key: "controls", label: "Controls", adminOnly: true },
   { key: "keys", label: "Keys", adminOnly: true },
@@ -31,7 +32,7 @@ const TABS: { key: TabKey; label: string; adminOnly: boolean }[] = [
 const isTab = (value: string | null): value is TabKey => TABS.some((t) => t.key === value);
 
 /** What each tab needs a sign-in for, said on the tab itself when nobody is signed in. */
-const SIGN_IN_WHY: Record<Exclude<TabKey, "overview">, [string, string]> = {
+const SIGN_IN_WHY: Record<Exclude<TabKey, "overview" | "books">, [string, string]> = {
   approvals: ["Sign in to approve", "Officers approve as themselves, so every approval is recorded with a name. Treasury and compliance can approve; one person can never approve the same request twice."],
   partners: ["Sign in as an admin", "Admins add partners, hand out their access keys and rotate them."],
   controls: ["Sign in as an admin", "Freezing a wallet, pausing the coin and setting the minting limit are real transactions signed with the issuer's keys."],
@@ -76,7 +77,7 @@ function ConsoleBody({ auth, session, tab }: { auth: Auth; session: StaffSession
     keys: lowKeys > 0 ? <span className="tab-count fail">{lowKeys} low</span> : null,
   };
 
-  const signIn = (key: Exclude<TabKey, "overview">) => <LoginForm title={SIGN_IN_WHY[key][0]} why={SIGN_IN_WHY[key][1]} />;
+  const signIn = (key: Exclude<TabKey, "overview" | "books">) => <LoginForm title={SIGN_IN_WHY[key][0]} why={SIGN_IN_WHY[key][1]} />;
 
   return (
     <>
@@ -100,6 +101,7 @@ function ConsoleBody({ auth, session, tab }: { auth: Auth; session: StaffSession
 
       <main className="console" role="tabpanel" aria-label={TABS.find((t) => t.key === current)!.label}>
         {current === "overview" && <Overview demo={demo} />}
+        {current === "books" && <BooksTab demo={demo} />}
         {current === "approvals" && (session ? <Queue demo={demo} session={session} /> : signIn("approvals"))}
         {current === "partners" && (session ? <Partners demo={demo} /> : signIn("partners"))}
         {current === "controls" &&
@@ -136,8 +138,8 @@ export function ConsolePage() {
       <header className="page-head">
         <h1>Issuer console</h1>
         <p>
-          The issuer's back office: the books live, the approval queue, partners and the coin's controls.
-          {!staff && auth && " Watching needs no sign-in on this local demo; anything that acts does."}
+          The issuer's back office, live.
+          {!staff && auth && " Watching needs no sign-in here; anything that acts does."}
         </p>
       </header>
       {auth ? (

@@ -121,9 +121,10 @@ export function Balance({ demo }: { demo: Demo }) {
 
 /* ───────────────────────── Live feed ───────────────────────── */
 
-export function Feed({ demo }: { demo: Demo }) {
+export function Feed({ demo, limit }: { demo: Demo; limit?: number }) {
   const state = demo.state!;
   const [technical, setTechnical] = useState(false);
+  const [all, setAll] = useState(false);
   const explorer = state.config.chain.explorerTxUrl;
   // Newest first. A webhook retried many times shows once, at its latest attempt.
   const items = useMemo(() => {
@@ -138,6 +139,7 @@ export function Feed({ demo }: { demo: Demo }) {
       })
       .slice(0, 80);
   }, [demo.events]);
+  const shown = limit && !all ? items.slice(0, limit) : items;
 
   return (
     <section className="feed" aria-label="What just happened">
@@ -157,7 +159,7 @@ export function Feed({ demo }: { demo: Demo }) {
       ) : (
         <ol className="feed-list">
           <AnimatePresence initial={false}>
-            {items.map((event) => {
+            {shown.map((event) => {
               const line = describe(event, state);
               return (
                 <motion.li
@@ -202,6 +204,11 @@ export function Feed({ demo }: { demo: Demo }) {
             })}
           </AnimatePresence>
         </ol>
+      )}
+      {limit !== undefined && items.length > limit && (
+        <button type="button" className="btn ghost small feed-more" onClick={() => setAll((v) => !v)}>
+          {all ? "Show the latest only" : `Show all ${items.length}`}
+        </button>
       )}
     </section>
   );

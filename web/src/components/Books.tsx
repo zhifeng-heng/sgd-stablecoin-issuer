@@ -2,7 +2,8 @@ import type { Demo } from "../useDemo";
 import { amount, clock, sgd, short } from "../format";
 import { Icon } from "./Glyphs";
 
-export function Books({ demo }: { demo: Demo }) {
+/** `keys`: list the one-key-per-duty addresses too (the guided demo does; the console has a Keys tab). */
+export function Books({ demo, keys = true }: { demo: Demo; keys?: boolean }) {
   const state = demo.state!;
   const { recon, ledger, holders, config } = state;
   const nameOf = (customerId: string | null) =>
@@ -137,15 +138,19 @@ export function Books({ demo }: { demo: Demo }) {
               </tbody>
             </table>
           )}
-          <h3 className="sub">One key per duty</h3>
-          <ul className="roles">
-            {Object.entries(config.roles).map(([role, address]) => (
-              <li key={role}>
-                <span>{role}</span>
-                <code>{short(address)}</code>
-              </li>
-            ))}
-          </ul>
+          {keys && (
+            <>
+              <h3 className="sub">One key per duty</h3>
+              <ul className="roles">
+                {Object.entries(config.roles).map(([role, address]) => (
+                  <li key={role}>
+                    <span>{role}</span>
+                    <code>{short(address)}</code>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
         </article>
       </div>
     </section>

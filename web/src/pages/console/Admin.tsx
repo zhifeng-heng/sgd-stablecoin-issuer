@@ -19,6 +19,22 @@ const COUNTRIES = [
   ["US", "United States"],
 ] as const;
 
+/** What each key may do on the coin's contract (FiatStablecoin.sol), in a line. */
+const ROLE_DOES: Record<KeyHealth["role"], string> = {
+  admin: "Gives and takes away the other keys' duties",
+  masterMinter: "Sets how much the minter may create",
+  minter: "Creates and destroys coins, within that limit",
+  pauser: "Stops every transfer at once, and restarts",
+  compliance: "Freezes and unfreezes a single wallet",
+  attestor: "Publishes the proof of cash on-chain",
+};
+
+/** "9999.995995" → "9,999.996". */
+const eth = (value: string) => {
+  const n = Number(value);
+  return Number.isFinite(n) ? n.toLocaleString("en-SG", { minimumFractionDigits: 3, maximumFractionDigits: 3 }) : value;
+};
+
 const ROLE_WORD: Record<KeyHealth["role"], string> = {
   admin: "Admin",
   masterMinter: "Master minter",
@@ -172,7 +188,7 @@ function Credentials({ creds, config, onDone }: { creds: PartnerCredentials; con
 
 /* ───────────── Partners ───────────── */
 
-function CreatePartner({ demo, onCreated }: { demo: Demo; onCreated: (c: PartnerCredentials) => void }) {
+function CreatePartner({ demo, onCreated, onCancel }: { demo: Demo; onCreated: (c: PartnerCredentials) => void; onCancel?: () => void }) {
   const act = useAction();
   const [name, setName] = useState("");
   const [country, setCountry] = useState("SG");
@@ -253,12 +269,27 @@ function CreatePartner({ demo, onCreated }: { demo: Demo; onCreated: (c: Partner
         <button className="btn primary" type="submit" disabled={act.busy !== null}>
           {act.busy === "create" ? "Screening and creating…" : "Create partner"}
         </button>
+        {onCancel && (
+          <button className="btn ghost" type="button" onClick={onCancel} disabled={act.busy !== null}>
+            Cancel
+          </button>
+        )}
       </div>
     </form>
   );
 }
 
-function PartnerList({ demo, partners, onRotated }: { demo: Demo; partners: Partner[] | null; onRotated: (p: Partner, key: string) => void }) {
+function PartnerList({
+  demo,
+  partners,
+  onRotated,
+  action,
+}: {
+  demo: Demo;
+  partners: Partner[] | null;
+  onRotated: (p: Partner, key: string) => void;
+  action: ReactNode;
+}) {
   const act = useAction();
   const [confirm, setConfirm] = useState<string | null>(null);
 
@@ -268,7 +299,12 @@ function PartnerList({ demo, partners, onRotated }: { demo: Demo; partners: Part
   }
   return (
     <div className="card">
-      <h3>Partners</h3>
+      <header className="admin-head">
+        <h3>
+          Partners <span className="admin-count">{partners.length}</span>
+        </h3>
+        {action}
+      </header>
       {act.error && <Alert text={act.error} onClose={act.clear} />}
       <ul className="partner-list">
         {partners.map((p) => (
@@ -385,6 +421,7 @@ export function Partners({ demo }: { demo: Demo }) {
   const [error, setError] = useState<string | null>(null);
   const [creds, setCreds] = useState<PartnerCredentials | null>(null);
   const [rotated, setRotated] = useState<{ partner: Partner; apiKey: string } | null>(null);
+  const [adding, setAdding] = useState(false);
   const lastSeq = demo.state!.lastSeq;
 
   useEffect(() => {
@@ -408,9 +445,31 @@ export function Partners({ demo }: { demo: Demo }) {
       {rotated && (
         <RotatedKey partner={rotated.partner} apiKey={rotated.apiKey} config={demo.state!.config} onDone={() => setRotated(null)} />
       )}
-      <CreatePartner demo={demo} onCreated={setCreds} />
+      {/* The list is what an admin comes for; the form opens on request, or by itself when there is no one yet. */}
+      {(adding || partners?.length === 0) && (
+        <CreatePartner
+          demo={demo}
+          onCreated={(c) => {
+            setCreds(c);
+            setAdding(false);
+          }}
+          onCancel={partners?.length ? () => setAdding(false) : undefined}
+        />
+      )}
       {error && <Alert text={error} />}
-      <PartnerList demo={demo} partners={partners} onRotated={(partner, apiKey) => setRotated({ partner, apiKey })} />
+      <PartnerList
+        demo={demo}
+        partners={partners}
+        onRotated={(partner, apiKey) => setRotated({ partner, apiKey })}
+        action={
+          !adding && (
+            <button type="button" className="btn primary small" onClick={() => setAdding(true)}>
+              <Icon name="plus" size={14} />
+              Add a partner
+            </button>
+          )
+        }
+      />
     </div>
   );
 }
@@ -424,9 +483,9 @@ export function Keys({ demo }: { demo: Demo }) {
   const keys = state.keys ?? [];
   return (
     <div className="card">
-      <h3>Signing keys and their gas</h3>
+      <h3>Signing keys</h3>
       <p className="hint">
-        One key per duty. Each pays gas for its own transactions
+        One key per duty, so a stolen key can do only its own job. Each pays gas for its own transactions
         {chain.isLocalDevnet ? "; on the local devnet they never run low." : `, so on ${chain.name} someone must top them up.`}
       </p>
       {keys.length === 0 ? (
@@ -436,18 +495,22 @@ export function Keys({ demo }: { demo: Demo }) {
           <table>
             <thead>
               <tr>
-                <th scope="col">Duty</th>
+                <th scope="col">Key</th>
+                <th scope="col">What it does</th>
                 <th scope="col">Address</th>
                 <th scope="col" className="num">
-                  Balance
+                  Gas balance
                 </th>
-                <th scope="col">Gas</th>
+                <th scope="col" className="keys-state">
+                  <span className="sr-only">Enough gas?</span>
+                </th>
               </tr>
             </thead>
             <tbody>
               {keys.map((k) => (
                 <tr key={k.role}>
                   <th scope="row">{ROLE_WORD[k.role] ?? k.role}</th>
+                  <td className="keys-does">{ROLE_DOES[k.role] ?? ""}</td>
                   <td className="mono">
                     {state.config.chain.explorerAddressUrl ? (
                       <a href={`${state.config.chain.explorerAddressUrl}${k.address}`} target="_blank" rel="noreferrer">
@@ -457,8 +520,8 @@ export function Keys({ demo }: { demo: Demo }) {
                       short(k.address)
                     )}
                   </td>
-                  <td className="num">{k.balanceEth} ETH</td>
-                  <td>{k.low ? <Pill tone="fail" word="Low, top up" /> : <Pill tone="done" word="Enough" />}</td>
+                  <td className="num">{eth(k.balanceEth)} ETH</td>
+                  <td className="keys-state">{k.low ? <Pill tone="fail" word="Low, top up" /> : <Pill tone="done" word="Enough" />}</td>
                 </tr>
               ))}
             </tbody>

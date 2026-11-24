@@ -38,7 +38,19 @@ const ledgerLines = (entry: LedgerEntry) =>
   );
 
 /** Turns one real backend event into a sentence. No event, no sentence. */
+/**
+ * One event in plain words. Names like "Tidewell Payments Pte. Ltd." end in a full stop of their own,
+ * so a sentence ending on one would show two; they collapse to one here, once for every sentence.
+ */
 export function describe(event: DemoEvent, state: AppState): Line {
+  const line = describeEvent(event, state);
+  return { ...line, plain: oneStop(line.plain) };
+}
+
+/** "Ltd.." → "Ltd.", leaving "…" and "..." alone. */
+export const oneStop = (text: string) => text.replace(/(?<!\.)\.\.(?!\.)/g, ".");
+
+function describeEvent(event: DemoEvent, state: AppState): Line {
   const sym = state.config.token.symbol;
   const nameOf = (customerId: string | null | undefined) =>
     state.customers.find((c) => c.id === customerId)?.legalName ?? "the customer";

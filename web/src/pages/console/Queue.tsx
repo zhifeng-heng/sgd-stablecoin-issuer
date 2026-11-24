@@ -56,109 +56,140 @@ function QueueItem({ demo, session, item, now }: { demo: Demo; session: StaffSes
       setRejecting(false);
     });
 
+  const failed = checks?.filter((c) => !c.ok).length ?? 0;
+  const missing = Math.max(0, item.requiredApprovals - item.approvals.length);
+  const canAct = verdict.canApprove || verdict.canReject;
+
+  /*
+   * Two halves: what is being asked (left) and the decision (right). The automatic checks fold to one
+   * line when they all passed, and open by themselves when one did not.
+   */
   return (
     <li className={`q-item ${item.kind}`}>
-      <header className="q-head">
-        <span className={`q-kind ${item.kind}`}>
-          <Icon name={isMint ? "cube" : "flame"} size={15} />
-          {isMint ? "Issue coins" : "Redeem coins"}
-        </span>
-        <span className="q-age">
-          <Icon name="clock" size={13} /> waiting {stopwatch(now - Date.parse(item.createdAt))}
-        </span>
-      </header>
+      <div className="q-what">
+        <header className="q-head">
+          <span className={`q-kind ${item.kind}`}>
+            <Icon name={isMint ? "cube" : "flame"} size={15} />
+            {isMint ? "Issue coins" : "Redeem coins"}
+          </span>
+          <span className="q-age">
+            <Icon name="clock" size={13} /> waiting {stopwatch(now - Date.parse(item.createdAt))}
+          </span>
+        </header>
 
-      <div className="q-main">
-        <p className="q-amount">
-          {isMint ? (
-            <span className="cash-ink">{sgd(item.amountCents)}</span>
-          ) : (
-            <span className="coin-ink">
-              {amount(item.amountCents)} <small>{token.symbol}</small>
-            </span>
-          )}
-        </p>
-        <p className="q-who">
-          <b>{partner?.legalName ?? "Unknown partner"}</b>
-          <span className="mono">wallet {short(item.walletAddress)}</span>
-        </p>
-        <p className="hint">{policyReason(item, policy)}</p>
-      </div>
-
-      {checks && checks.length > 0 && (
-        <ul className="q-checks" aria-label="Automatic checks">
-          {checks.map((c) => (
-            <li key={c.name} className={c.ok ? "ok" : "bad"}>
-              <Icon name={c.ok ? "check" : "cross"} size={14} />
-              <span>
-                {c.name}
-                <small>
-                  <Prose text={c.detail} />
-                </small>
+        <div className="q-main">
+          <p className="q-amount">
+            {isMint ? (
+              <span className="cash-ink">{sgd(item.amountCents)}</span>
+            ) : (
+              <span className="coin-ink">
+                {amount(item.amountCents)} <small>{token.symbol}</small>
               </span>
-            </li>
-          ))}
-        </ul>
-      )}
+            )}
+          </p>
+          <p className="q-who">
+            <b>{partner?.legalName ?? "Unknown partner"}</b>
+            <span className="mono">wallet {short(item.walletAddress)}</span>
+          </p>
+          <p className="hint">{policyReason(item, policy)}</p>
+        </div>
 
-      <div className="q-approvals">
-        <span className="q-count">
-          {item.approvals.length} of {item.requiredApprovals} {plural(item.requiredApprovals, "approval")}
-        </span>
-        {item.approvals.map((a) => (
-          <Pill key={a.approverId + a.at} tone="done" icon={isPolicy(a) ? "book" : "check"} word={`${a.approverLabel} · ${clock(a.at)}`} />
-        ))}
+        {checks && checks.length > 0 && (
+          <details className={`q-checks-box${failed ? " bad" : ""}`} open={failed > 0}>
+            <summary>
+              <Icon name={failed ? "cross" : "check"} size={14} />
+              {failed ? `${failed} of ${checks.length} automatic checks failed` : `All ${checks.length} automatic checks passed`}
+            </summary>
+            <ul className="q-checks" aria-label="Automatic checks">
+              {checks.map((c) => (
+                <li key={c.name} className={c.ok ? "ok" : "bad"}>
+                  <Icon name={c.ok ? "check" : "cross"} size={14} />
+                  <span>
+                    {c.name}
+                    <small>
+                      <Prose text={c.detail} />
+                    </small>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
       </div>
 
-      <p className={`q-verdict tone-${verdict.tone}`}>
-        <Icon name={verdict.canApprove ? "keys" : verdict.tone === "wait" ? "clock" : "eye"} size={15} />
-        {verdict.note}
-      </p>
-
-      {done && (
-        <p className="result active" role="status">
-          <Icon name="check" size={15} />
-          {done}
-        </p>
-      )}
-      {act.error && <Alert text={act.error} onClose={act.clear} />}
-
-      {rejecting ? (
-        <div className="q-reject">
-          <label>
-            Reason for rejecting
-            <textarea
-              rows={2}
-              value={reason}
-              onChange={(e) => setReason(e.target.value)}
-              placeholder="e.g. Amount does not match the partner's order"
-              autoFocus
-            />
-          </label>
-          <div className="actions">
-            <button className="btn danger" onClick={reject} disabled={act.busy !== null}>
-              {act.busy === "reject" ? "Rejecting…" : isMint ? "Reject and refund" : "Reject and return the coins"}
-            </button>
-            <button className="btn ghost" onClick={() => setRejecting(false)} disabled={act.busy !== null}>
-              Cancel
-            </button>
+      <div className="q-decide">
+        <div className="q-approvals">
+          <span className="q-count">
+            {item.approvals.length} of {item.requiredApprovals} {plural(item.requiredApprovals, "approval")}
+          </span>
+          <div className="q-slots">
+            {item.approvals.map((a) => (
+              <Pill key={a.approverId + a.at} tone="done" icon={isPolicy(a) ? "book" : "check"} word={`${a.approverLabel} · ${clock(a.at)}`} />
+            ))}
+            {Array.from({ length: missing }, (_, i) => (
+              <span key={i} className="q-slot">
+                <Icon name="clock" size={13} />
+                {item.approvals.length + i === 0 ? "An officer" : "A second, different officer"}
+              </span>
+            ))}
           </div>
         </div>
-      ) : (
-        <div className="actions q-actions">
-          <button className="btn primary big" onClick={approve} disabled={!verdict.canApprove || act.busy !== null}>
-            <Icon name="check" size={16} />
-            {act.busy === "approve" ? "Approving…" : "Approve"}
-          </button>
-          <button className="btn danger big" onClick={() => setRejecting(true)} disabled={!verdict.canReject || act.busy !== null}>
-            <Icon name="cross" size={16} />
-            Reject
-          </button>
-          <TrackerLink className="btn ghost" to={trackerHref(item.trackingUrl)}>
-            Open tracker <Icon name="link" size={14} />
-          </TrackerLink>
-        </div>
-      )}
+
+        <p className={`q-verdict tone-${verdict.tone}`}>
+          <Icon name={verdict.canApprove ? "keys" : verdict.tone === "wait" ? "clock" : "eye"} size={15} />
+          {verdict.note}
+        </p>
+
+        {done && (
+          <p className="result active" role="status">
+            <Icon name="check" size={15} />
+            {done}
+          </p>
+        )}
+        {act.error && <Alert text={act.error} onClose={act.clear} />}
+
+        {rejecting ? (
+          <div className="q-reject">
+            <label>
+              Reason for rejecting
+              <textarea
+                rows={2}
+                value={reason}
+                onChange={(e) => setReason(e.target.value)}
+                placeholder="e.g. Amount does not match the partner's order"
+                autoFocus
+              />
+            </label>
+            <div className="actions">
+              <button className="btn danger" onClick={reject} disabled={act.busy !== null}>
+                {act.busy === "reject" ? "Rejecting…" : isMint ? "Reject and refund" : "Reject and return the coins"}
+              </button>
+              <button className="btn ghost" onClick={() => setRejecting(false)} disabled={act.busy !== null}>
+                Cancel
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="actions q-actions">
+            {/* Only the buttons this login may use: a watcher sees why above, and the tracker. */}
+            {canAct && (
+              <>
+                <button className="btn primary big" onClick={approve} disabled={!verdict.canApprove || act.busy !== null}>
+                  <Icon name="check" size={16} />
+                  {act.busy === "approve" ? "Approving…" : "Approve"}
+                </button>
+                <button className="btn danger big" onClick={() => setRejecting(true)} disabled={!verdict.canReject || act.busy !== null}>
+                  <Icon name="cross" size={16} />
+                  Reject
+                </button>
+              </>
+            )}
+            <TrackerLink className="btn ghost" to={trackerHref(item.trackingUrl)}>
+              Open tracker <Icon name="link" size={14} />
+            </TrackerLink>
+          </div>
+        )}
+      </div>
     </li>
   );
 }

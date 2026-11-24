@@ -1043,7 +1043,7 @@
 }
 .q-list {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 387px), 1fr));
+  grid-template-columns: minmax(0, 1fr);
   gap: 12.5px;
 }
 .q-item {
@@ -2632,4 +2632,182 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 7px 11px;
+}
+
+/* Issuer console, Overview: where to start. Three tiles, each one line and a way to the detail. */
+.start-here {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12.5px;
+}
+.start-tile {
+  gap: 4px;
+  padding: 14px 16px;
+  border-left-width: 3px;
+}
+.start-tile.tone-wait {
+  border-color: color-mix(in srgb, var(--wait) 55%, var(--line));
+  border-left-color: var(--wait);
+}
+.start-tile.tone-ok {
+  border-left-color: var(--coin);
+}
+.start-tile.tone-fail {
+  border-color: color-mix(in srgb, var(--danger) 55%, var(--line));
+  border-left-color: var(--danger);
+  background: var(--danger-soft);
+}
+.start-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+.tone-wait .start-label .icon {
+  color: var(--wait-ink);
+}
+.tone-ok .start-label .icon {
+  color: var(--coin-ink);
+}
+.tone-fail .start-label .icon {
+  color: var(--danger-ink);
+}
+.start-big {
+  font: 800 22px/1.15 var(--font-display);
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+.tone-wait .start-big {
+  color: var(--wait-ink);
+}
+.tone-fail .start-big {
+  color: var(--danger-ink);
+}
+.start-text {
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--ink-2);
+}
+.start-go {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 4px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--coin-ink);
+  text-decoration: none;
+}
+.start-go:hover {
+  text-decoration: underline;
+}
+.tone-wait .start-go {
+  color: var(--wait-ink);
+}
+.feed-more {
+  align-self: center;
+  margin-top: 6px;
+}
+@media (max-width: 810px) {
+  .start-here {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* An approval: what is asked on the left, the decision on the right. */
+.q-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: 14px 28px;
+  align-items: start;
+}
+.q-what,
+.q-decide {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  min-width: 0;
+}
+.q-decide {
+  padding-left: 24px;
+  border-left: 1px solid var(--line);
+}
+.q-checks-box summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--coin-ink);
+  cursor: pointer;
+}
+.q-checks-box.bad summary {
+  color: var(--danger-ink);
+}
+.q-checks-box[open] summary {
+  margin-bottom: 7px;
+}
+.q-slots {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+.q-slot {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border: 1px dashed var(--line-2);
+  border-radius: 999px;
+  font-size: 12px;
+  color: var(--ink-3);
+}
+@media (max-width: 900px) {
+  .q-item {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .q-decide {
+    padding-left: 0;
+    border-left: 0;
+    padding-top: 12px;
+    border-top: 1px solid var(--line);
+  }
+}
+
+/* Admin: a card's title with its count and its one action. */
+.admin-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+.admin-count {
+  margin-left: 4px;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  font: 600 12px/1.6 var(--font-mono);
+  color: var(--ink-2);
+  vertical-align: 2px;
+}
+.keys-does {
+  color: var(--ink-2);
+}
+th.keys-state,
+td.keys-state {
+  width: 1%;
+  white-space: nowrap;
+  padding-left: 16px;
+}
+.q-decide .q-approvals {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0;
 }
