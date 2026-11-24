@@ -82,7 +82,7 @@ export function invitationText(v: InvitationValues): string {
     ...(rotated ? ["This email replaces your earlier API key, which no longer works."] : []),
     "",
     `Start here: ${origin}/start`,
-    `Partner portal: ${origin}/developers`,
+    `Partner portal: ${origin}/partner`,
     "",
     `Your API key: ${v.apiKey}`,
     `Your test bank account id: ${v.bankAccountId}`,
@@ -163,7 +163,7 @@ function Credentials({ creds, config, onDone }: { creds: PartnerCredentials; con
       />
       <CodeBlock title="For engineers: the same values as environment variables" code={env} display={envShown} />
       <p className="hint">
-        The partner pastes the API key into the <Link href="/developers">partner portal</Link> and presses the five
+        The partner pastes the API key into the <Link href="/partner">partner portal</Link> and presses the five
         buttons in Try it.
       </p>
     </ShownOnce>
@@ -218,7 +218,7 @@ function CreatePartner({ demo, onCreated }: { demo: Demo; onCreated: (c: Partner
       <div className="fields">
         <label>
           Legal name
-          <input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Kallang Trading Pte Ltd" autoComplete="off" />
+          <input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Brightmoor Exports Pte. Ltd." autoComplete="off" />
         </label>
         <label>
           Country

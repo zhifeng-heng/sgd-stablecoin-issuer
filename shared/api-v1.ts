@@ -359,6 +359,6 @@ export interface KeyHealth {
  * VITE_APPROVER_TOKENS    presenter mode only: JSON { treasury: "...", compliance: "..." }
  * VITE_ADMIN_TOKEN        presenter mode only
  *
- * Web routes: /  (showroom)   /console  (officers and admin)   /developers  (partner portal)   /flows/:id?t=  (tracker)
+ * Web routes: /  (front page)   /demo  (guided demo)   /console  (issuer console)   /partner  (partner portal)   /flows/:id?t=  (tracker)
  */
-export type WebRoute = "/" | "/console" | "/developers" | "/flows/:id";
+export type WebRoute = "/" | "/demo" | "/start" | "/console" | "/partner" | "/flows/:id";

@@ -9,7 +9,7 @@ import { ResetData } from "./ResetData";
 const PAGES: [string, string][] = [
   ["/demo", "Guided demo"],
   ["/console", "Issuer console"],
-  ["/developers", "Partner portal"],
+  ["/partner", "Partner portal"],
 ];
 
 const ROLE_WORD: Record<string, string> = { treasury: "Treasury", compliance: "Compliance", admin: "Admin" };

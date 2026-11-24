@@ -9,7 +9,7 @@ When you are done you will have three addresses:
 
 | Address | What it is |
 |---|---|
-| `https://vanda-web-production.up.railway.app` | The web app: front page, guided demo (`/demo`), start page (`/start`), issuer console (`/console`), partner portal (`/developers`), flow tracker (`/flows/...`) |
+| `https://vanda-web-production.up.railway.app` | The web app: front page, guided demo (`/demo`), start page (`/start`), issuer console (`/console`), partner portal (`/partner`), flow tracker (`/flows/...`) |
 | `https://vanda-issuer-production.up.railway.app` | The issuer API. Partners use `/v1`; the reference is at `/v1/docs` |
 | `https://vanda-bank-production.up.railway.app` | The sandbox bank's API. Partners fund test accounts and send transfers here |
 
@@ -177,7 +177,7 @@ railway logs --service issuer
 
 The issuer's `/health` is the one to watch: `sanctionsLoaded` has to be `true` before any customer
 can be onboarded, and `database` should say `pg`, not `pglite`. Then open the web app, log in to
-`/console` as the admin, and run one mint from `/developers`.
+`/console` as the admin, and run one mint from `/partner`.
 
 > **Check this (2).** The issuer talks to the bank over Railway's private network, at
 > `http://bank.railway.internal:4100`. Those private names can resolve to IPv6 only, which is why
@@ -191,7 +191,7 @@ From the issuer console's Partners tab, or:
 ```bash
 ISSUER_URL=https://<issuer domain> \
 ADMIN_USERNAME=<admin username> ADMIN_PASSWORD=<admin password> \
-npm run partner:create -- --name "Kallang Trading Pte Ltd" --country SG
+npm run partner:create -- --name "Brightmoor Exports Pte. Ltd." --country SG
 ```
 
 The API key and the partner's sandbox bank login are printed once.

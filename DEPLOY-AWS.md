@@ -4,7 +4,7 @@ This guide runs the sandbox on **one small AWS machine**. Terraform sets up the 
 
 | Address (example) | What it is |
 |---|---|
-| `https://sandbox.example.com` | The web app: front page, guided demo (`/demo`), start page (`/start`), issuer console (`/console`), partner portal (`/developers`), flow tracker (`/flows/...`) |
+| `https://sandbox.example.com` | The web app: front page, guided demo (`/demo`), start page (`/start`), issuer console (`/console`), partner portal (`/partner`), flow tracker (`/flows/...`) |
 | `https://api.sandbox.example.com` | The issuer API. Partners use `/v1`; the reference is at `/v1/docs` |
 | `https://bank.sandbox.example.com` | The sandbox bank's API. Partners fund test accounts and send transfers here |
 

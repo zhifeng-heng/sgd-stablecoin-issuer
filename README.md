@@ -47,14 +47,14 @@ Then open:
 | Guided demo | http://localhost:5173/demo | Pitches and first looks. The whole story, one press at a time: onboard, pay in, approve, mint, cash out, then try to cheat. No login needed locally |
 | Start here | http://localhost:5173/start | Invited partners. The three steps to try it, in plain words |
 | Issuer console | http://localhost:5173/console | The issuer's back office: the books live (cash against coins, the issuance line, blocks, the ledger), the approval queue, partners, emergency controls and gas levels. The overview needs no login locally |
-| Partner portal | http://localhost:5173/developers | Partners, with their API key: "Try it" buttons for anyone, and for their engineers a quickstart with their own values, webhooks and the request log |
+| Partner portal | http://localhost:5173/partner | Partners, with their API key: "Try it" buttons for anyone, and for their engineers a quickstart with their own values, webhooks and the request log |
 | Flow tracker | http://localhost:5173/flows/… | One mint or redemption, live. The link comes back from the API |
 | API reference | http://localhost:4000/v1/docs | Every endpoint, with examples |
 
 Create a partner from the issuer console's Partners tab, or:
 
 ```bash
-npm run partner:create -- --name "Kallang Trading Pte Ltd" --country SG
+npm run partner:create -- --name "Brightmoor Exports Pte. Ltd." --country SG
 ```
 
 The API key and the partner's sandbox bank login are printed once.
@@ -64,7 +64,7 @@ The API key and the partner's sandbox bank login are printed once.
 | `npm test` | Contract tests (25) |
 | `npm run e2e` | End-to-end checks against the running stack: 225 locally |
 | `npm run reset` | Empties the running demo and starts it from zero, without stopping it: every customer, payment and coin goes, logins stay. Add `-- --demo-data` to load demo data straight after. The **Reset data** button in the web app's top bar does the same, and asks which you want |
-| `npm run seed` | Loads demo data into the running demo: a demo partner, Kallang Trading Pte Ltd, with a screened wallet and four real flows (S$1,000 issued by policy, S$5,000 issued by the treasury officer, S$500 redeemed, S$50,000 paid and waiting for two officers). The partner portal's **Use the demo partner** does the same and signs you in |
+| `npm run seed` | Loads demo data into the running demo: a demo partner, Tidewell Payments Pte. Ltd., with a screened wallet and four real flows (S$1,000 issued by policy, S$5,000 issued by the treasury officer, S$500 redeemed, S$50,000 paid and waiting for two officers). The partner portal's **Use the demo partner** does the same and signs you in |
 | `npm run rehearse` | Runs the stack the way it will run on Base Sepolia (different chain id, 200 ms blocks, 2 confirmations, separate keys) on your laptop |
 | `npm run keys:new` | Makes six fresh signing keys for Base Sepolia and prints the addresses to fund |
 | `npm run deploy:testnet` | Deploys the contract to Base Sepolia, and publishes its source on the explorer if an API key is set |

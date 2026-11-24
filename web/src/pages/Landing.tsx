@@ -12,7 +12,7 @@ import { ThemeSwitch } from "../components/Nav";
 /** The four doors. They orbit the coin; touching one dives straight through it to that page. */
 const DOORS: { to: string; icon: GlyphName; label: string; blurb: string }[] = [
   { to: "/demo", icon: "spark", label: "Guided demo", blurb: "the whole story, one press at a time" },
-  { to: "/developers", icon: "code", label: "Partner portal", blurb: "your key, your calls" },
+  { to: "/partner", icon: "code", label: "Partner portal", blurb: "your key, your calls" },
   { to: "/console", icon: "keys", label: "Issuer console", blurb: "the books live, approvals, controls" },
 ];
 
@@ -765,7 +765,7 @@ export function LandingPage() {
         </div>
         <div className="lspace" aria-hidden="true" />
         <div className="lbottom">
-          <button type="button" className="lenter" onClick={() => enter(PRESENTER_MODE ? "/demo" : "/developers")}>
+          <button type="button" className="lenter" onClick={() => enter(PRESENTER_MODE ? "/demo" : "/partner")}>
             Enter the demo
             <Icon name="arrow" size={18} />
           </button>

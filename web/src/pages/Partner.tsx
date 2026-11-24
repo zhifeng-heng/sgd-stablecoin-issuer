@@ -6,14 +6,14 @@ import { mask } from "../format";
 import { Link, navigate, useLocation } from "../router";
 import { setPartnerKey, usePartnerKey } from "../session";
 import { usePublicConfig } from "../useFlow";
-import { Icon } from "../components/Glyphs";
+import { Icon, type GlyphName } from "../components/Glyphs";
 import { Nav } from "../components/Nav";
-import { Alert } from "../components/ui";
-import { Hooks, Requests } from "./developers/Hooks";
-import { Overview, PartnerCard } from "./developers/Overview";
-import { Quickstart } from "./developers/Quickstart";
-import { TryIt } from "./developers/TryIt";
-import { usePartner } from "./developers/usePartner";
+import { Alert, CopyButton, WalletPill } from "../components/ui";
+import { Hooks, Requests } from "./partner/Hooks";
+import { Overview, PartnerCard } from "./partner/Overview";
+import { Quickstart } from "./partner/Quickstart";
+import { TryIt } from "./partner/TryIt";
+import { usePartner } from "./partner/usePartner";
 
 function KeyEntry() {
   const [key, setKey] = useState("");
@@ -43,12 +43,15 @@ function KeyEntry() {
 
   return (
     <section className="card key-entry" aria-labelledby="key-title">
-      <Icon name="keys" size={28} />
-      <h2 id="key-title">Paste your API key</h2>
-      <p className="hint">
-        The page reads your partner account with it: wallets, balances, mints, redemptions, webhooks and your own request
-        log. It is kept in this tab only and sent nowhere but the issuer.
-      </p>
+      <header className="key-head">
+        <span className="key-icon" aria-hidden="true">
+          <Icon name="keys" size={20} />
+        </span>
+        <div>
+          <h2 id="key-title">Paste your API key</h2>
+          <p className="hint">It opens your own partner account. It stays in this tab and goes nowhere but the issuer.</p>
+        </div>
+      </header>
       <form onSubmit={submit} className="key-form">
         <label>
           API key
@@ -77,6 +80,39 @@ function KeyEntry() {
       </p>
       <DemoPartnerButton />
     </section>
+  );
+}
+
+/** The demo partner's name; scripts/demo-data.mjs (DEMO_PARTNER_NAME) creates it. */
+const DEMO_PARTNER = "Tidewell Payments Pte. Ltd.";
+
+/** What a partner finds once signed in, one line per tab: the page's purpose, said before the key is asked for. */
+const INSIDE: [GlyphName, string, string][] = [
+  ["spark", "Try it", "Five buttons, from a new wallet to cash back. No code needed."],
+  ["eye", "Overview", "Your wallets, balances and every payment, each with a live tracker."],
+  ["code", "Quickstart", "Ready-to-run requests with your own key and account filled in."],
+  ["bell", "Webhooks", "Signed notices of every step, sent to your own system."],
+  ["book", "Request log", "Every call you have made, failures included."],
+];
+
+function Inside() {
+  return (
+    <aside className="card portal-inside" aria-labelledby="inside-title">
+      <h2 id="inside-title">What's inside</h2>
+      <ul>
+        {INSIDE.map(([icon, title, line]) => (
+          <li key={title}>
+            <span className="inside-icon" aria-hidden="true">
+              <Icon name={icon} size={16} />
+            </span>
+            <span>
+              <b>{title}</b>
+              <small>{line}</small>
+            </span>
+          </li>
+        ))}
+      </ul>
+    </aside>
   );
 }
 
@@ -116,8 +152,8 @@ function DemoPartnerButton() {
       </button>
       <p className="fine">
         {phase === "loading"
-          ? "Creating Kallang Trading Pte Ltd and running its first four payments on the chain. About 15 seconds."
-          : "Kallang Trading Pte Ltd, with a wallet, a test bank account and four real payments, one waiting for your approval. Made for you if it is not there yet."}
+          ? `Creating ${DEMO_PARTNER} and running its first four payments on the chain. About 15 seconds.`
+          : `${DEMO_PARTNER}, a payments firm with a wallet, a test bank account and four real payments, one waiting for your approval.`}
       </p>
       {error && <Alert text={error} />}
     </div>
@@ -143,7 +179,7 @@ function Portal({ apiKey }: { apiKey: string }) {
   const [tab, setTabState] = useState<Tab>(asked && TABS.some(([k]) => k === asked) ? asked : "try");
   const setTab = (next: Tab) => {
     setTabState(next);
-    navigate(next === "try" ? "/developers" : `/developers?tab=${next}`, { replace: true });
+    navigate(next === "try" ? "/partner" : `/partner?tab=${next}`, { replace: true });
   };
 
   if (load.problem === "unauthorized") {
@@ -168,28 +204,45 @@ function Portal({ apiKey }: { apiKey: string }) {
 
   return (
     <>
-      <div className="dev-top">
-        <PartnerCard partner={load.data.partner} />
-        <aside className="card dev-key">
-          <h3>Signed in with</h3>
-          <p className="mono">{mask(apiKey)}</p>
-          <p className="fine">
-            <span className={`live ${load.link}`}>
-              <i aria-hidden="true" />
-              {load.link === "live" ? "Live updates on" : "Live updates reconnecting"}
-            </span>
-          </p>
-          <div className="actions">
-            <button className="btn ghost small" onClick={() => setPartnerKey(null)}>
-              <Icon name="logout" size={14} />
-              Forget this key
-            </button>
-            <DocsLink className="btn ghost small">
-              API docs <Icon name="link" size={13} />
-            </DocsLink>
+      {/* One slim bar for who you are signed in as; the full account details live in Overview. */}
+      <section className="card account-bar" aria-label="Your account">
+        <div className="ab-who">
+          <h1>{load.data.partner.name}</h1>
+          <WalletPill status={load.data.partner.status} />
+        </div>
+        <dl className="ab-facts">
+          <div>
+            <dt>Deposit number</dt>
+            <dd className="mono">
+              {load.data.partner.bank.standingVirtualAccountNumber ?? "none"}
+              {load.data.partner.bank.standingVirtualAccountNumber && (
+                <CopyButton text={load.data.partner.bank.standingVirtualAccountNumber} what="deposit number" label="" />
+              )}
+            </dd>
           </div>
-        </aside>
-      </div>
+          <div>
+            <dt>Bank account</dt>
+            <dd className="mono">{load.data.partner.bank.accountId}</dd>
+          </div>
+          <div>
+            <dt>API key</dt>
+            <dd className="mono">{mask(apiKey)}</dd>
+          </div>
+        </dl>
+        <div className="ab-end">
+          <span className={`live ${load.link}`}>
+            <i aria-hidden="true" />
+            {load.link === "live" ? "Live" : "Reconnecting"}
+          </span>
+          <DocsLink className="btn small">
+            API reference <Icon name="link" size={13} />
+          </DocsLink>
+          <button className="btn ghost small" onClick={() => setPartnerKey(null)}>
+            <Icon name="logout" size={14} />
+            Sign out
+          </button>
+        </div>
+      </section>
 
       <div className="tabs wide" role="tablist" aria-label="Partner portal">
         {TABS.map(([key, label]) => (
@@ -199,7 +252,12 @@ function Portal({ apiKey }: { apiKey: string }) {
         ))}
       </div>
 
-      {tab === "overview" && <Overview data={load.data} symbol={config?.token.symbol ?? ""} />}
+      {tab === "overview" && (
+        <>
+          <PartnerCard partner={load.data.partner} />
+          <Overview data={load.data} symbol={config?.token.symbol ?? ""} />
+        </>
+      )}
       {tab === "quickstart" && <Quickstart partner={load.data.partner} apiKey={apiKey} config={config} />}
       {tab === "try" && <TryIt load={load} config={config} />}
       {tab === "webhooks" && <Hooks load={load} />}
@@ -208,7 +266,7 @@ function Portal({ apiKey }: { apiKey: string }) {
   );
 }
 
-export function DevelopersPage() {
+export function PartnerPage() {
   const apiKey = usePartnerKey();
   const { config } = usePublicConfig();
   useEffect(() => {
@@ -218,28 +276,32 @@ export function DevelopersPage() {
   return (
     <div className="app">
       <Nav />
-      <header className="page-head">
-        <h1>Partner portal</h1>
-        <p className="lead">
-          Try the {config?.brand.coinName ?? "Vanda"} Singapore-dollar coin: turn test dollars into coins and back, and
-          watch every step live.
-        </p>
-        <div className="page-links">
-          <DocsLink>
-            API reference <Icon name="link" size={13} />
-          </DocsLink>
-          <p className="fine">
-            For engineers: a REST API with idempotent writes, signed webhooks and a live tracker for every flow.
-            {config && (
-              <>
-                {" "}
-                {config.chain.name}, chain id {config.chain.id}, token <span className="mono">{config.token.address}</span>.
-              </>
-            )}
+      {!apiKey && (
+      <header className="page-head portal-head">
+        <div>
+          <h1>Partner portal</h1>
+          <p className="lead">
+            Try the {config?.brand.coinName ?? "Vanda"} Singapore-dollar coin: turn test dollars into coins and back, and
+            watch every step live.
           </p>
         </div>
+        <DocsLink className="btn">
+          <Icon name="code" size={15} />
+          API reference
+          <Icon name="link" size={13} />
+        </DocsLink>
       </header>
-      <main className="dev">{apiKey ? <Portal key={apiKey} apiKey={apiKey} /> : <KeyEntry />}</main>
+      )}
+      <main className="dev">
+        {apiKey ? (
+          <Portal key={apiKey} apiKey={apiKey} />
+        ) : (
+          <div className="portal-welcome">
+            <KeyEntry />
+            <Inside />
+          </div>
+        )}
+      </main>
     </div>
   );
 }

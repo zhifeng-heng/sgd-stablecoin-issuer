@@ -151,12 +151,3 @@ export function ConsolePage() {
     </div>
   );
 }
-
-/** Old links to the control room land on the console's overview, which is what it became. */
-export function ControlRoomRedirect() {
-  useEffect(() => {
-    navigate("/console", { replace: true });
-  }, []);
-  return null;
-}
-

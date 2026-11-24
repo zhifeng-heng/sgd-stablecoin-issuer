@@ -1,7 +1,7 @@
 /**
  * Demo data: a demo partner with real history, so every screen has something to show.
  *
- * Kallang Trading Pte Ltd is created by the admin, registers a wallet, and runs four flows through the
+ * Tidewell Payments Pte. Ltd., a made-up cross-border payments firm, is created by the admin, registers a wallet, and runs four flows through the
  * same public APIs a partner's own system would call. Nothing is written to a database directly:
  *
  *   1. mint S$1,000    completes, approved by the written policy (no officer)
@@ -22,7 +22,7 @@ const require = createRequire(path.join(root, "services", "issuer", "package.jso
 const { createPublicClient, http: viemHttp, parseAbi } = require("viem");
 const { generatePrivateKey, privateKeyToAccount } = require("viem/accounts");
 
-export const DEMO_PARTNER_NAME = "Kallang Trading Pte Ltd";
+export const DEMO_PARTNER_NAME = "Tidewell Payments Pte. Ltd.";
 const NONCES_ABI = parseAbi(["function nonces(address) view returns (uint256)"]);
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 

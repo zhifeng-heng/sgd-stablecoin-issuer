@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { DocsLink } from "../../components/DocsLink";
 import type { Partner, PublicConfig } from "../../../../shared/api-v1";
 import { ISSUER_URL, publicApi } from "../../api";
 import { mask, sgd } from "../../format";
@@ -127,8 +126,23 @@ if (res.ok) console.log("Follow it:", body.redemption.trackingUrl);
 `;
 }
 
+type Recipe = "mint" | "redeem";
+const RECIPES: { id: Recipe; label: string; hint: string }[] = [
+  {
+    id: "mint",
+    label: "Get coins, by curl",
+    hint: "Filled in with your issuer, key, wallet and bank account. The copy button copies the real key; the screen shows it shortened.",
+  },
+  {
+    id: "redeem",
+    label: "Cash out, in Node",
+    hint: "Your wallet signs an EIP-2612 permit that lets the issuer collect the coins, then destroy them and pay you the cash. No gas is needed in your wallet.",
+  },
+];
+
 export function Quickstart({ partner, apiKey, config }: { partner: Partner; apiKey: string; config: PublicConfig | null }) {
   const [reveal, setReveal] = useState(false);
+  const [which, setWhich] = useState<Recipe>("mint");
   const firstWallet = partner.wallets.find((w) => w.status === "active")?.address ?? partner.wallets[0]?.address ?? null;
   const policy = config?.policy;
   // A first mint small enough for the written policy to approve by itself, when there is such a policy.
@@ -146,66 +160,55 @@ export function Quickstart({ partner, apiKey, config }: { partner: Partner; apiK
   const shell = shellQuickstart(values);
   const shellShown = reveal ? shell : shellQuickstart({ ...values, key: mask(apiKey) });
 
+  const recipe = RECIPES.find((r) => r.id === which) ?? RECIPES[0];
+
   return (
-    <div className="dev-stack">
-      <article className="card">
-        <header className="section-head row">
-          <div>
-            <h3>From zero to coins, by curl</h3>
-            <p className="hint">
-              Filled in with your issuer, key, wallet and bank account. The copy button copies the real key; the screen
-              shows it shortened.
-            </p>
-          </div>
-          <label className="switch">
-            <input type="checkbox" checked={reveal} onChange={(e) => setReveal(e.target.checked)} />
-            <span>Show the key</span>
-          </label>
-        </header>
-        {!config ? (
-          <p className="empty">Loading the issuer's public configuration (GET /v1/config)…</p>
-        ) : (
-          <CodeBlock
-            title="Register, mint, pay, follow"
-            code={shell}
-            display={shellShown}
-            note={
-              policy && policy.autoApproveMaxCents >= amountCents
-                ? `${sgd(amountCents)} is within the written policy's ${sgd(policy.autoApproveMaxCents)}, so no officer is needed and the whole flow runs by itself.`
-                : "Above the written policy's limit an officer approves in the issuer console before coins are created."
-            }
-          />
-        )}
-      </article>
-
-      <article className="card">
-        <h3>Redeem from your own wallet, in Node</h3>
-        <p className="hint">
-          Your wallet signs an EIP-2612 permit that lets the issuer collect the coins, then destroy them and pay you the
-          cash. No gas is needed in your wallet.
-        </p>
-        {config ? (
-          <CodeBlock title="redeem.mjs" code={nodeRedeem(config, ISSUER_URL)} />
-        ) : (
-          <p className="empty">Loading the token address, chain id and permit spender from GET /v1/config…</p>
-        )}
-      </article>
-
-      <article className="card docs-link">
-        <Icon name="book" size={22} />
-        <div>
-          <h3>Full API reference</h3>
-          <p className="hint">Every endpoint, field and error code, generated from the running issuer.</p>
+    <article className="card quickstart">
+      <header className="qs-head">
+        <div className="tabs qs-tabs" role="tablist" aria-label="Recipe">
+          {RECIPES.map((r) => (
+            <button
+              key={r.id}
+              type="button"
+              role="tab"
+              aria-selected={r.id === which}
+              className={r.id === which ? "on" : ""}
+              onClick={() => setWhich(r.id)}
+            >
+              {r.label}
+            </button>
+          ))}
         </div>
-        <div className="actions">
-          <DocsLink className="btn">
-            Open the docs <Icon name="link" size={14} />
-          </DocsLink>
-          <a className="btn ghost" href={publicApi.openApiUrl} target="_blank" rel="noreferrer">
-            OpenAPI 3.1 JSON
+        <div className="qs-end">
+          {which === "mint" && (
+            <label className="switch">
+              <input type="checkbox" checked={reveal} onChange={(e) => setReveal(e.target.checked)} />
+              <span>Show the key</span>
+            </label>
+          )}
+          <a className="btn ghost small" href={publicApi.openApiUrl} target="_blank" rel="noreferrer">
+            OpenAPI 3.1 JSON <Icon name="link" size={13} />
           </a>
         </div>
-      </article>
-    </div>
+      </header>
+      <p className="hint qs-hint">{recipe.hint}</p>
+      {!config ? (
+        <p className="empty">Loading the issuer's public configuration (GET /v1/config)…</p>
+      ) : which === "mint" ? (
+        <CodeBlock
+          title="Register, mint, pay, follow"
+          code={shell}
+          display={shellShown}
+          note={
+            policy && policy.autoApproveMaxCents >= amountCents
+              ? `${sgd(amountCents)} is within the written policy's ${sgd(policy.autoApproveMaxCents)}, so no officer is needed and the whole flow runs by itself.`
+              : "Above the written policy's limit an officer approves in the issuer console before coins are created."
+          }
+        />
+      ) : (
+        <CodeBlock title="redeem.mjs" code={nodeRedeem(config, ISSUER_URL)} />
+      )}
+    </article>
   );
 }
+

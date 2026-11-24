@@ -56,7 +56,7 @@ export function StartPage() {
             <h2>Open the partner portal and press the five buttons in Try it</h2>
             <p>No coding needed. Make a test wallet, ask for coins, send the money from your test bank, watch it, get cash back.</p>
             <div className="actions">
-              <Link className="btn primary" href="/developers">
+              <Link className="btn primary" href="/partner">
                 Open the partner portal <Icon name="arrow" size={14} />
               </Link>
             </div>
@@ -126,7 +126,7 @@ export function StartPage() {
               <DocsLink className="btn">
                 API reference <Icon name="link" size={14} />
               </DocsLink>
-              <Link className="btn ghost" href="/developers?tab=quickstart">
+              <Link className="btn ghost" href="/partner?tab=quickstart">
                 Quickstart <Icon name="arrow" size={14} />
               </Link>
             </div>

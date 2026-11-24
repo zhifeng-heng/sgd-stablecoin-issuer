@@ -6,7 +6,7 @@ This guide puts the whole sandbox on one small rented server, with real HTTPS, o
 
 | Address (example) | What it is |
 |---|---|
-| `https://app.example.com` | The web app: front page, guided demo (`/demo`), issuer console (`/console`), partner portal (`/developers`), flow tracker (`/flows/...`) |
+| `https://app.example.com` | The web app: front page, guided demo (`/demo`), issuer console (`/console`), partner portal (`/partner`), flow tracker (`/flows/...`) |
 | `https://api.example.com` | The issuer API. Partners use `https://api.example.com/v1`; the reference is at `/v1/docs` |
 | `https://bank.example.com` | The sandbox bank's API. Partners fund their test accounts and send transfers here |
 
@@ -183,7 +183,7 @@ Add `--wallet 0x...` to register the partner's first wallet straight away. It pr
 - the partner's login for its account at the sandbox bank;
 - its standing deposit number.
 
-Send these to the partner over a secure channel, with the links to `/v1/docs` and `/developers`. The issuer stores only a hash of the API key, so a lost key cannot be shown again. Issue a new one instead (step 10).
+Send these to the partner over a secure channel, with the links to `/v1/docs` and `/partner`. The issuer stores only a hash of the API key, so a lost key cannot be shown again. Issue a new one instead (step 10).
 
 ## 10. Rotate secrets
 

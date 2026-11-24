@@ -35,26 +35,46 @@ function Step({
   label,
   state,
   why,
+  open,
+  pinned,
+  onToggle,
   children,
 }: {
   label: string;
   state: StepState;
   /** One line, in plain words, on why this step exists at all. Read before acting. */
   why?: ReactNode;
+  /** Shown in full. The other steps fold to their title, so the page does not run to screens of scrolling. */
+  open: boolean;
+  /** The step you are on: always open, so it has nothing to toggle. */
+  pinned: boolean;
+  onToggle: () => void;
   children: ReactNode;
 }) {
+  const title = (
+    <>
+      {label}
+      {state === "done" && <span className="sr-only"> (done)</span>}
+    </>
+  );
   return (
-    <li className={`try-step ${state}`} aria-current={state === "current" ? "step" : undefined}>
+    <li className={`try-step ${state}${open ? " open" : " folded"}`} aria-current={state === "current" ? "step" : undefined}>
       <span className="try-marker" aria-hidden="true">
         {state === "done" ? <Icon name="check" size={15} /> : null}
       </span>
       <div className="step-body">
         <h3>
-          {label}
-          {state === "done" && <span className="sr-only"> (done)</span>}
+          {pinned ? (
+            title
+          ) : (
+            <button type="button" className="try-toggle" aria-expanded={open} onClick={onToggle}>
+              {title}
+              <span className="try-toggle-word">{open ? "Hide" : state === "done" ? "Show what happened" : "Preview"}</span>
+            </button>
+          )}
         </h3>
-        {why && <p className="try-why">{why}</p>}
-        {children}
+        {open && why && <p className="try-why">{why}</p>}
+        {open && children}
       </div>
     </li>
   );
@@ -246,34 +266,42 @@ export function TryIt({ load, config }: { load: PartnerLoad; config: PublicConfi
     latestMint?.status === "completed",
     redemption?.status === "completed",
   ];
-  const current = steps.findIndex((d) => !d);
+  const firstUndone = steps.findIndex((d) => !d);
+  // All five done: the last step stays open, showing the completed redemption.
+  const current = firstUndone === -1 ? steps.length - 1 : firstUndone;
   const stateOf = (i: number): StepState => (steps[i] ? "done" : i === current ? "current" : "later");
+  // Open: the step you are on, plus one other you chose to look at. Finishing a step folds that one
+  // away and opens the next, so paying flows straight into watching it happen.
+  const [peek, setPeek] = useState<number | null>(null);
+  useEffect(() => setPeek(null), [current]);
+  const fold = (i: number) => ({
+    open: i === current || i === peek,
+    pinned: i === current,
+    onToggle: () => setPeek((p) => (p === i ? null : i)),
+  });
   const mintCents = toCents(mintValue);
 
   return (
     <div className="dev-stack">
-      <article className="card try-intro">
-        <div>
-          <h3>Try it in the browser</h3>
-          <p className="hint">
-            Five steps, one press each. Every press makes the same call your own system would make, with your API key.
-            Nothing is simulated: the wallet is screened against the sanctions list, the bank moves test money, and the
-            coins are created and destroyed on {config?.chain.name ?? "the chain"}.
-          </p>
-        </div>
+      <div className="try-intro">
+        <p className="hint">
+          Five steps, one press each: the same calls your own system would make, with your key. Nothing is simulated, on{" "}
+          {config?.chain.name ?? "the chain"} and at the sandbox bank.
+        </p>
         {wallet && (
           <button type="button" className="btn ghost small" onClick={makeWallet} disabled={busy}>
             <Icon name="spark" size={14} />
             Start over
           </button>
         )}
-      </article>
+      </div>
       {act.error && <Alert text={act.error} onClose={act.clear} />}
 
       <ol className="try-steps">
         <Step
           label="1. Make a test wallet"
           state={stateOf(0)}
+          {...fold(0)}
           why="Coins can only be held by a wallet the issuer has screened. This one is made here, in this browser."
         >
           {wallet ? (
@@ -313,6 +341,7 @@ export function TryIt({ load, config }: { load: PartnerLoad; config: PublicConfi
         <Step
           label="2. Ask for coins"
           state={stateOf(1)}
+          {...fold(1)}
           why="Asking creates nothing. It returns where to send the money, and a link that follows the request from here on."
         >
           <div className="amounts">
@@ -352,6 +381,7 @@ export function TryIt({ load, config }: { load: PartnerLoad; config: PublicConfi
         <Step
           label="3. Pay from your bank"
           state={stateOf(2)}
+          {...fold(2)}
           why="The money moves first, always. The issuer only acts on a payment its bank has actually received."
         >
           {secret ? (
@@ -406,6 +436,7 @@ export function TryIt({ load, config }: { load: PartnerLoad; config: PublicConfi
         <Step
           label="4. Watch it happen"
           state={stateOf(3)}
+          {...fold(3)}
           why="Each step below lights up only after it has really happened. Nothing here is a mock-up of progress."
         >
           {mintFlow.view ? (
@@ -433,6 +464,7 @@ export function TryIt({ load, config }: { load: PartnerLoad; config: PublicConfi
         <Step
           label="5. Get cash back"
           state={stateOf(4)}
+          {...fold(4)}
           why="Redeeming is the same promise in reverse: the coins are destroyed before the cash is released."
         >
           <div className="fields">

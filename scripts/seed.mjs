@@ -2,7 +2,7 @@
 /**
  * npm run seed
  *
- * Loads demo data into the running "npm run demo": a demo partner, Kallang Trading Pte Ltd, with a
+ * Loads demo data into the running "npm run demo": a demo partner, Tidewell Payments Pte. Ltd., with a
  * screened wallet and four real flows (S$1,000 issued by policy, S$5,000 issued by the treasury
  * officer, S$500 redeemed, S$50,000 paid and waiting for two officers). If the demo partner is
  * already there, it prints its login instead of making a second one. See scripts/demo-data.mjs.

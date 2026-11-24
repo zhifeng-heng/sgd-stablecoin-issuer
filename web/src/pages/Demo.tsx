@@ -18,7 +18,8 @@ import { Alert, useAction, type Action } from "../components/ui";
 /** Test money the sandbox bank gives the story's customer, so they have something to send. */
 const STARTING_CASH_CENTS = 1_000_000_00;
 const STORY_PREF = "story.customer";
-const NAMES = ["Kallang Trading Pte Ltd", "Tiong Bahru Imports Pte Ltd", "Marina Bay Logistics Pte Ltd", "Joo Chiat Foods Pte Ltd", "Bukit Timah Capital Pte Ltd"];
+// Made-up companies, named the way Singapore registers them. Not places, so they cannot be mistaken for a real firm there.
+const NAMES = ["Corvane Logistics Pte. Ltd.", "Brightmoor Exports Pte. Ltd.", "Halvern Commodities Pte. Ltd.", "Norhaven Trading Pte. Ltd.", "Quillstone Foods Pte. Ltd."];
 
 /**
  * Where the story is. Every chapter except the last three is read from the issuer's real state, so
@@ -543,7 +544,7 @@ function Story({ demo }: { demo: Demo }) {
           }
         >
           <div className="story-doors">
-            <Link className="story-door" href="/developers">
+            <Link className="story-door" href="/partner">
               <Icon name="code" size={18} />
               <b>Do it with an API key</b>
               <small>the same flow, as a partner's own system would run it</small>

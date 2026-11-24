@@ -114,7 +114,7 @@ export default defineRailway(() => {
     },
   });
 
-  /* ───────────── The web app: showroom, start page, console, developer portal, tracker ───────────── */
+  /* ───────────── The web app: front page, guided demo, start page, issuer console, partner portal, tracker ───────────── */
   const web = service("web", {
     source: github(REPO, { branch: BRANCH }),
     healthcheck: "/",
