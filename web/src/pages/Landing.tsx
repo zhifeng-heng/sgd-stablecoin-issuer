@@ -248,6 +248,8 @@ function LiveProof() {
 export function LandingPage() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const doorRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  /** The door under the pointer or the keyboard focus. The orbit holds still while there is one. */
+  const heldDoor = useRef<number | null>(null);
   const diveRef = useRef<() => void>(() => {});
   const timers = useRef<number[]>([]);
   const [leaving, setLeaving] = useState(false);
@@ -315,7 +317,7 @@ export function LandingPage() {
       ph: Math.random() * TAU,
     }));
 
-    const st = { diving: false, diveT: 0, t: 0, last: performance.now(), cam: REST_CAM, mx: 0, my: 0, tmx: 0, tmy: 0, heart: 0, next: 0.6, mode: modeRef.current, phase: 0 };
+    const st = { diving: false, diveT: 0, t: 0, last: performance.now(), cam: REST_CAM, mx: 0, my: 0, tmx: 0, tmy: 0, heart: 0, next: 0.6, mode: modeRef.current, phase: 0, orbit: 0, spin: 1 };
 
     diveRef.current = () => {
       if (st.diving) return;
@@ -329,30 +331,40 @@ export function LandingPage() {
 
     let w = 0, h = 0, dpr = 1;
     const stage = canvas.parentElement as HTMLElement;
+    const heroEl = stage.querySelector<HTMLElement>(".lhero");
     const headEl = stage.querySelector<HTMLElement>(".lhead");
+    const spaceEl = stage.querySelector<HTMLElement>(".lspace");
     const footEl = stage.querySelector<HTMLElement>(".lbottom");
     /** Where the coin sits and how big it is, in pixels. Worked out by fit(), used by every frame. */
     const geo = { cx: 0, cy: 0, SC: 1 };
     /**
-     * Fits the coin into the room the page really has: the band between the words above it and the
-     * button below it, whatever the window's shape. The band is measured, not assumed, so a wide
-     * short laptop window, a tall phone and a big monitor each get the largest coin that touches
-     * nothing. offsetTop/offsetHeight are used because they ignore the entry animations' transforms.
+     * The words, the coin and the button are one group, centred between the top bar and the footer,
+     * so the space left over is shared evenly above and below instead of pooling at one end. The coin
+     * is sized first, from the window and from the room the words leave it, and capped so it never
+     * crowds them; the page then lays the group out around a gap of exactly that size (.lspace), and
+     * the coin is drawn in the gap. The issue/redeem switch sits at the top of the gap.
+     * offsetTop and offsetHeight ignore the entry animations' transforms, so they are the settled layout.
      */
+    const SWITCH_ROOM = 56; // the switch and the breath under it, at the top of the gap
+    const BUTTON_ROOM = 20; // the breath between the coin and the button
     const fit = () => {
       dpr = Math.min(window.devicePixelRatio || 1, 2);
       w = canvas.clientWidth;
       h = canvas.clientHeight;
       canvas.width = Math.round(w * dpr);
       canvas.height = Math.round(h * dpr);
-      const head = headEl ? headEl.offsetTop + headEl.offsetHeight : h * 0.3;
-      const foot = footEl ? footEl.offsetTop : h * 0.8;
-      const top = head + 62; // a breath, the issue/redeem switch, another breath
-      const band = Math.max(120, foot - 16 - top);
+      const pad = heroEl ? getComputedStyle(heroEl) : null;
+      const padTop = pad ? parseFloat(pad.paddingTop) : 64;
+      const padBottom = pad ? parseFloat(pad.paddingBottom) : 52;
+      const words = (headEl?.offsetHeight ?? 160) + (footEl?.offsetHeight ?? 60);
+      const room = h - padTop - padBottom - words - SWITCH_ROOM - BUTTON_ROOM;
       // 1.05: the near edge of a tilted coin is drawn a little larger than its radius.
-      const r = Math.max(56, Math.min(band / 2 / 1.05, w * 0.3, h * 0.25));
+      const r = Math.max(56, Math.min(w * (w < 700 ? 0.32 : 0.24), h * 0.185, 210, room / 2 / 1.05));
+      stage.style.setProperty("--coin-space", `${Math.round(SWITCH_ROOM + 2 * r * 1.05 + BUTTON_ROOM)}px`);
+      // Reading offsetTop after the change lays the page out again, so this is where the gap now is.
+      const gapTop = spaceEl ? spaceEl.offsetTop : (h - words) / 2;
       geo.cx = w / 2;
-      geo.cy = top + band / 2;
+      geo.cy = gapTop + SWITCH_ROOM + r * 1.05;
       geo.SC = r / (PERSP / REST_CAM);
       // The words on the stage place themselves against the coin (landing.css), so they are told
       // where it really is.
@@ -610,11 +622,14 @@ export function LandingPage() {
         ctx.fill();
       }
 
-      // The doors: real buttons, placed by the engine on a ring round the coin.
+      // The doors: real buttons, placed by the engine on a ring round the coin. While one is pointed at
+      // the ring eases to a stop, so the door stays under the pointer; it eases back into motion after.
+      st.spin += ((heldDoor.current === null ? 1 : 0) - st.spin) * Math.min(1, dt * 9);
+      st.orbit += dt * (reduced ? 0.04 : 0.12) * st.spin;
       for (let i = 0; i < doorRefs.current.length; i++) {
         const el = doorRefs.current[i];
         if (!el) continue;
-        const a = st.t * (reduced ? 0.04 : 0.12) + (i * TAU) / DOORS.length + 0.6;
+        const a = st.orbit + (i * TAU) / DOORS.length + 0.6;
         // A wide, shallow, tilted ring: wide so a door passes beside the coin rather than over it,
         // shallow so its size barely changes, tilted so the near side dips under the emblem.
         // The ring is no wider than the screen allows, so a door never slides off the edge of a phone,
@@ -626,9 +641,11 @@ export function LandingPage() {
           continue;
         }
         const front = Math.sin(a) < 0;
-        el.style.transform = `translate(${px.toFixed(1)}px, ${py.toFixed(1)}px) translate(-50%,-50%) scale(${(0.78 + s * 0.3).toFixed(3)})`;
-        el.style.opacity = front ? "1" : "0.55";
-        el.style.zIndex = front ? "6" : "2";
+        // The door being pointed at comes forward, whole and on top, wherever it is on the ring.
+        const held = heldDoor.current === i;
+        el.style.transform = `translate(${px.toFixed(1)}px, ${py.toFixed(1)}px) translate(-50%,-50%) scale(${(held ? 1.06 : 0.78 + s * 0.3).toFixed(3)})`;
+        el.style.opacity = front || held ? "1" : "0.55";
+        el.style.zIndex = held ? "9" : front ? "6" : "2";
         ctx.strokeStyle = `rgba(${pal.tether},${front ? 0.16 : 0.06})`;
         ctx.lineWidth = 0.7;
         ctx.beginPath();
@@ -668,6 +685,10 @@ export function LandingPage() {
           }}
           className="ldoor"
           onClick={() => enter(door.to)}
+          onPointerEnter={() => (heldDoor.current = i)}
+          onPointerLeave={() => heldDoor.current === i && (heldDoor.current = null)}
+          onFocus={() => (heldDoor.current = i)}
+          onBlur={() => heldDoor.current === i && (heldDoor.current = null)}
         >
           <span className="ldoor-icon">
             <Icon name={door.icon} size={16} />
@@ -742,6 +763,7 @@ export function LandingPage() {
             checks, real transactions, and cash you can verify behind every coin.
           </p>
         </div>
+        <div className="lspace" aria-hidden="true" />
         <div className="lbottom">
           <button type="button" className="lenter" onClick={() => enter(PRESENTER_MODE ? "/demo" : "/developers")}>
             Enter the demo

@@ -47,17 +47,56 @@ export const ADMIN_TOKEN: string = env.VITE_ADMIN_TOKEN ?? "";
 export const RESET_URL: string = trimSlash(env.VITE_RESET_URL ?? "");
 export const RESET_TOKEN: string = env.VITE_RESET_TOKEN ?? "";
 
-/** Asks the running `npm run demo` to empty everything. Resolves once the clean stack is up again. */
-export async function resetDemo(): Promise<void> {
-  if (!RESET_URL) throw new Error("Resetting is only possible on a demo running on this computer.");
+/** The demo partner that demo data creates: everything a browser needs to act as it at once. */
+export interface DemoPartner {
+  partnerId: string;
+  name: string;
+  apiKey: string;
+  bankBaseUrl: string;
+  bankAccountId: string;
+  bankSecret: string;
+  wallet: { address: Hex; privateKey: Hex; createdAt: string };
+}
+
+/** One call to the running `npm run demo`'s control port, with this run's token. */
+async function control<T>(method: "GET" | "POST", path: string, body?: unknown): Promise<{ status: number; json: T & { message?: string } }> {
+  if (!RESET_URL) throw new Error("This is only possible on a demo running on this computer.");
   let response: Response;
   try {
-    response = await fetch(`${RESET_URL}/reset`, { method: "POST", headers: { "x-reset-token": RESET_TOKEN } });
+    response = await fetch(`${RESET_URL}${path}`, {
+      method,
+      headers: { "x-reset-token": RESET_TOKEN, ...(body !== undefined ? { "content-type": "application/json" } : {}) },
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    });
   } catch {
     throw new Error("The demo on this computer is not answering. Is it still running?");
   }
-  const body = (await response.json().catch(() => ({}))) as { message?: string };
-  if (!response.ok) throw new Error(body.message ?? `The reset failed (HTTP ${response.status}).`);
+  return { status: response.status, json: (await response.json().catch(() => ({}))) as T & { message?: string } };
+}
+
+/**
+ * Empties everything, and with demoData loads the demo partner and its history straight after.
+ * Resolves once the clean stack is up again, with the demo partner when one was loaded.
+ */
+export async function resetDemo(options: { demoData?: boolean } = {}): Promise<DemoPartner | null> {
+  const { status, json } = await control<{ partner: DemoPartner | null }>("POST", "/reset", { demoData: options.demoData === true });
+  if (status !== 200) throw new Error(json.message ?? `The reset failed (HTTP ${status}).`);
+  return json.partner ?? null;
+}
+
+/** The demo partner already loaded, or null when there is none since the last reset. */
+export async function fetchDemoPartner(): Promise<DemoPartner | null> {
+  const { status, json } = await control<{ partner: DemoPartner }>("GET", "/demo-partner");
+  if (status === 404) return null;
+  if (status !== 200) throw new Error(json.message ?? `Could not ask for the demo partner (HTTP ${status}).`);
+  return json.partner;
+}
+
+/** Loads demo data (about 15 seconds), or returns the demo partner if it is already there. */
+export async function loadDemoData(): Promise<DemoPartner> {
+  const { status, json } = await control<{ partner: DemoPartner }>("POST", "/seed");
+  if (status !== 200) throw new Error(json.message ?? `Loading demo data failed (HTTP ${status}).`);
+  return json.partner;
 }
 
 function readApproverTokens(): Record<string, string> {

@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { DocsLink } from "../components/DocsLink";
-import { ApiFailure, errorText, partnerApi } from "../api";
+import { ApiFailure, RESET_URL, errorText, fetchDemoPartner, loadDemoData, partnerApi } from "../api";
+import { adoptDemoPartner } from "../demoData";
 import { mask } from "../format";
 import { Link, navigate, useLocation } from "../router";
 import { setPartnerKey, usePartnerKey } from "../session";
@@ -74,7 +75,52 @@ function KeyEntry() {
       <p className="fine">
         No key yet? <Link href="/start">Start here</Link> to see how to get your invitation.
       </p>
+      <DemoPartnerButton />
     </section>
+  );
+}
+
+/**
+ * On a demo running on this computer, a way in without a key: sign in as the demo partner, loading
+ * demo data first if there is none since the last reset. Renders nothing anywhere else.
+ */
+function DemoPartnerButton() {
+  const [phase, setPhase] = useState<"idle" | "checking" | "loading">("idle");
+  const [error, setError] = useState<string | null>(null);
+  if (!RESET_URL) return null;
+
+  const use = async () => {
+    setError(null);
+    setPhase("checking");
+    try {
+      let partner = await fetchDemoPartner();
+      if (!partner) {
+        setPhase("loading");
+        partner = await loadDemoData();
+      }
+      adoptDemoPartner(partner);
+    } catch (e) {
+      setError(errorText(e));
+      setPhase("idle");
+    }
+  };
+
+  return (
+    <div className="demo-partner">
+      <p className="demo-partner-or">
+        <span>or, on this demo</span>
+      </p>
+      <button type="button" className="btn big demo-partner-btn" onClick={() => void use()} disabled={phase !== "idle"}>
+        <Icon name="spark" size={17} />
+        {phase === "loading" ? "Loading demo data…" : phase === "checking" ? "Signing in…" : "Use the demo partner"}
+      </button>
+      <p className="fine">
+        {phase === "loading"
+          ? "Creating Kallang Trading Pte Ltd and running its first four payments on the chain. About 15 seconds."
+          : "Kallang Trading Pte Ltd, with a wallet, a test bank account and four real payments, one waiting for your approval. Made for you if it is not there yet."}
+      </p>
+      {error && <Alert text={error} />}
+    </div>
   );
 }
 

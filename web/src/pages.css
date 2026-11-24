@@ -2153,3 +2153,43 @@
   gap: 14px;
   min-width: 0;
 }
+
+/* The partner portal's way in on a local demo: the demo partner, below the key form. */
+.demo-partner {
+  display: grid;
+  gap: 10px;
+  max-width: 480px;
+  margin-top: 6px;
+}
+.demo-partner-or {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 6px 0 2px;
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+.demo-partner-or::before,
+.demo-partner-or::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--line);
+}
+.demo-partner-btn {
+  justify-content: center;
+  border-color: color-mix(in srgb, var(--coin) 55%, var(--line-2));
+  color: var(--coin-ink);
+  background: var(--coin-soft);
+}
+.demo-partner-btn:hover:not(:disabled) {
+  border-color: var(--coin);
+  background: var(--coin-soft);
+  color: var(--coin-ink);
+}
+.demo-partner .fine {
+  margin: 0;
+}

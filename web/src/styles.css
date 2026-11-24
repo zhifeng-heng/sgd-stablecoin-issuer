@@ -2198,6 +2198,54 @@ body,
   font-size: 12px;
   font-weight: 600;
 }
+/* Start again: with demo data, or empty. */
+.reset-choice {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin: 16px 0 0;
+  padding: 0;
+  border: 0;
+}
+.reset-choice legend {
+  margin-bottom: 8px;
+  padding: 0;
+  font: 600 10.5px/1 var(--font-body);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+.reset-choice label {
+  display: flex;
+  gap: 9px;
+  align-items: flex-start;
+  padding: 10px 12px;
+  border-radius: 11px;
+  border: 1px solid var(--line-2);
+  cursor: pointer;
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+.reset-choice label.on {
+  border-color: var(--coin);
+  background: var(--coin-soft);
+}
+.reset-choice input {
+  flex: none;
+  width: auto;
+  margin: 3px 0 0;
+  accent-color: var(--coin);
+}
+.reset-choice b {
+  display: block;
+  font-size: 13.5px;
+}
+.reset-choice small {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--ink-2);
+}
 .reset-error {
   display: flex;
   gap: 8px;
@@ -2257,6 +2305,9 @@ body,
 @media (max-width: 560px) {
   .reset-dialog {
     padding: 20px 18px 16px;
+  }
+  .reset-choice {
+    grid-template-columns: minmax(0, 1fr);
   }
   .reset-open {
     font-size: 0;

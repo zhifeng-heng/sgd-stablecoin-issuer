@@ -63,7 +63,8 @@ The API key and the partner's sandbox bank login are printed once.
 |---|---|
 | `npm test` | Contract tests (25) |
 | `npm run e2e` | End-to-end checks against the running stack: 225 locally |
-| `npm run reset` | Empties the running demo and starts it from zero, without stopping it: every customer, payment and coin goes, logins stay. The **Reset data** button in the web app's top bar does the same |
+| `npm run reset` | Empties the running demo and starts it from zero, without stopping it: every customer, payment and coin goes, logins stay. Add `-- --demo-data` to load demo data straight after. The **Reset data** button in the web app's top bar does the same, and asks which you want |
+| `npm run seed` | Loads demo data into the running demo: a demo partner, Kallang Trading Pte Ltd, with a screened wallet and four real flows (S$1,000 issued by policy, S$5,000 issued by the treasury officer, S$500 redeemed, S$50,000 paid and waiting for two officers). The partner portal's **Use the demo partner** does the same and signs you in |
 | `npm run rehearse` | Runs the stack the way it will run on Base Sepolia (different chain id, 200 ms blocks, 2 confirmations, separate keys) on your laptop |
 | `npm run keys:new` | Makes six fresh signing keys for Base Sepolia and prints the addresses to fund |
 | `npm run deploy:testnet` | Deploys the contract to Base Sepolia, and publishes its source on the explorer if an API key is set |

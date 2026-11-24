@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { RESET_URL, resetDemo } from "../api";
+import { adoptDemoPartner } from "../demoData";
 import { forgetRunData } from "../session";
 import { Icon } from "./Glyphs";
 
@@ -12,6 +13,8 @@ export function ResetData() {
   const [phase, setPhase] = useState<"ask" | "working" | "failed">("ask");
   const [error, setError] = useState<string | null>(null);
   const [elapsed, setElapsed] = useState(0);
+  // Most demos want something on screen straight away, so demo data is the default.
+  const [withData, setWithData] = useState(true);
 
   useEffect(() => {
     if (phase !== "working") return;
@@ -31,8 +34,9 @@ export function ResetData() {
     setPhase("working");
     setElapsed(0);
     try {
-      await resetDemo();
+      const partner = await resetDemo({ demoData: withData });
       forgetRunData();
+      if (partner) adoptDemoPartner(partner);
       // A tracker for a flow that no longer exists has nothing to show: land on the guided demo.
       if (window.location.pathname.startsWith("/flows/")) window.location.assign("/demo");
       else window.location.reload();
@@ -59,8 +63,11 @@ export function ResetData() {
         {phase === "working" ? (
           <div className="reset-working" role="status">
             <span className="reset-spinner" aria-hidden="true" />
-            <h2 id="reset-title">Starting from zero…</h2>
-            <p>Clearing the bank, the issuer's records and every coin, then starting it all up again.</p>
+            <h2 id="reset-title">{withData ? "Starting over with demo data…" : "Starting from zero…"}</h2>
+            <p>
+              Clearing the bank, the issuer's records and every coin, then starting it all up again
+              {withData ? ", and running a demo partner's first payments" : ""}.
+            </p>
             <p className="reset-clock mono">{elapsed} s</p>
           </div>
         ) : (
@@ -71,7 +78,7 @@ export function ResetData() {
               </span>
               <div>
                 <h2 id="reset-title">Reset all demo data?</h2>
-                <p className="reset-lead">Clears everything done in the demo so it starts from zero. Takes about 15 seconds.</p>
+                <p className="reset-lead">Clears everything done in the demo, then starts again the way you choose below.</p>
               </div>
             </header>
 
@@ -114,6 +121,24 @@ export function ResetData() {
                 </li>
               </ul>
             </section>
+
+            <fieldset className="reset-choice">
+              <legend>Start again</legend>
+              <label className={withData ? "on" : ""}>
+                <input type="radio" name="reset-start" checked={withData} onChange={() => setWithData(true)} />
+                <span>
+                  <b>With demo data</b>
+                  <small>A demo partner with four real payments, one waiting for your approval. About 30 seconds.</small>
+                </span>
+              </label>
+              <label className={withData ? "" : "on"}>
+                <input type="radio" name="reset-start" checked={!withData} onChange={() => setWithData(false)} />
+                <span>
+                  <b>Empty</b>
+                  <small>Nothing at all, ready for a story from the very start. About 15 seconds.</small>
+                </span>
+              </label>
+            </fieldset>
 
             {error && (
               <p className="reset-error" role="alert">

@@ -25,7 +25,8 @@
  * reaches the services unchanged. ISSUER_RPC_URL points only the issuer at a different RPC URL.
  *
  * Reset, while it runs (local chain only): POST http://127.0.0.1:4900/reset with this run's
- * x-reset-token, which is what the web app's Reset button and "npm run reset" do. The issuer, the
+ * x-reset-token, which is what the web app's Reset button and "npm run reset" do; with
+ * { "demoData": true } it then loads demo data (scripts/demo-data.mjs), as "npm run seed" does alone. The issuer, the
  * bank and the chain are stopped, both databases are wiped, the chain starts empty and the contract
  * is deployed again. The web app keeps running and every secret, token and staff login stays the
  * same, so open pages, the e2e and partner:create carry on against the clean stack.
@@ -34,6 +35,7 @@ import { spawn } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import http from "node:http";
+import { demoPartnerStillThere, loadDemoData } from "./demo-data.mjs";
 import { createRequire } from "node:module";
 import net from "node:net";
 import path from "node:path";
@@ -404,46 +406,81 @@ async function bootBackend({ secrets, staffUsers, fresh }) {
   }
 }
 
-/* ───────────── Reset ───────────── */
+/* ───────────── Reset and demo data ───────────── */
 
-let resetting = false;
+/** What the control port is doing right now: one thing at a time. */
+let busy = null; // "reset" | "seed" | null
+
+function saveDemoEnv(run) {
+  fs.writeFileSync(at(".demo-env.json"), JSON.stringify(run.demoEnv, null, 2) + "\n", { mode: 0o600 });
+}
 
 /**
  * Empties the running demo: every customer, partner, payment, coin and ledger line goes, and the
  * contract is deployed again on an empty chain. Logins and tokens stay as they are.
  */
 async function resetData(run) {
-  resetting = true;
   const began = Date.now();
-  try {
-    say("dev", "");
-    say("dev", "Reset requested: stopping the issuer, the bank and the chain ...");
-    for (const name of BACKEND) await stop(name);
-    // A restarted server must find its port free, or it would fail and take the whole stack down.
-    for (const port of [PORTS.issuer, PORTS.bank, ...(ownNode ? [PORTS.rpc] : [])]) {
-      await waitFor(`port ${port} to be released`, async () => !(await portInUse(port)), 15_000);
-    }
-    await bootBackend({ ...run, fresh: true });
-    run.demoEnv.resetAt = new Date().toISOString();
-    fs.writeFileSync(at(".demo-env.json"), JSON.stringify(run.demoEnv, null, 2) + "\n", { mode: 0o600 });
-    say("dev", `Reset done in ${((Date.now() - began) / 1000).toFixed(1)} s: empty books, a fresh contract, the same logins.`);
-    say("dev", "");
-  } finally {
-    resetting = false;
+  say("dev", "");
+  say("dev", "Reset requested: stopping the issuer, the bank and the chain ...");
+  for (const name of BACKEND) await stop(name);
+  // A restarted server must find its port free, or it would fail and take the whole stack down.
+  for (const port of [PORTS.issuer, PORTS.bank, ...(ownNode ? [PORTS.rpc] : [])]) {
+    await waitFor(`port ${port} to be released`, async () => !(await portInUse(port)), 15_000);
   }
+  await bootBackend({ ...run, fresh: true });
+  run.demoEnv.resetAt = new Date().toISOString();
+  run.demoEnv.demoPartner = null; // it lived in the books that were just emptied
+  saveDemoEnv(run);
+  say("dev", `Reset done in ${((Date.now() - began) / 1000).toFixed(1)} s: empty books, a fresh contract, the same logins.`);
+  say("dev", "");
 }
 
 /**
- * A small control server on this machine only (127.0.0.1), for the web app's Reset button and
- * "npm run reset". Every request carries this run's reset token.
+ * The demo partner and its history (scripts/demo-data.mjs). Asked for twice, it signs in to the one
+ * already there instead of making another.
+ */
+async function seedData(run) {
+  if (await demoPartnerStillThere(issuerUrl, run.demoEnv.demoPartner)) return { partner: run.demoEnv.demoPartner, created: false };
+  const began = Date.now();
+  say("dev", "Loading demo data: a demo partner and four real flows ...");
+  const partner = await loadDemoData({ issuerUrl, staffUsers: run.staffUsers, say: (line) => say("dev", line) });
+  run.demoEnv.demoPartner = partner;
+  saveDemoEnv(run);
+  say("dev", `Demo data loaded in ${((Date.now() - began) / 1000).toFixed(1)} s.`);
+  return { partner, created: true };
+}
+
+function readJson(request) {
+  return new Promise((resolve) => {
+    let raw = "";
+    request.on("data", (chunk) => (raw += chunk));
+    request.on("end", () => {
+      try {
+        resolve(raw ? JSON.parse(raw) : {});
+      } catch {
+        resolve({});
+      }
+    });
+  });
+}
+
+/**
+ * A small control server on this machine only (127.0.0.1), for the web app's Reset button, its
+ * "Use the demo partner", "npm run reset" and "npm run seed". Every request carries this run's token.
+ *
+ *   POST /reset          { demoData?: true }  empty everything, then optionally load demo data
+ *   POST /seed                                load demo data (or return the demo partner already there)
+ *   GET  /demo-partner                        the demo partner's credentials, or 404
+ *   GET  /status
  */
 function startControl(run) {
   const allowed = new Set([webUrl, webUrl.replace("localhost", "127.0.0.1")]);
   const expected = Buffer.from(run.secrets.resetToken);
-  const server = http.createServer((request, response) => {
+  const server = http.createServer(async (request, response) => {
     const origin = request.headers.origin;
     const cors = origin && allowed.has(origin)
-      ? { "access-control-allow-origin": origin, vary: "origin", "access-control-allow-headers": "x-reset-token", "access-control-allow-methods": "GET, POST, OPTIONS" }
+      ? { "access-control-allow-origin": origin, vary: "origin", "access-control-allow-headers": "x-reset-token, content-type", "access-control-allow-methods": "GET, POST, OPTIONS" }
       : {};
     const send = (status, body) => {
       response.writeHead(status, { ...cors, "content-type": "application/json" });
@@ -454,28 +491,43 @@ function startControl(run) {
       response.end();
       return;
     }
-    if (request.method === "GET" && request.url === "/status") return send(200, { resetting, resettable: ownNode });
-    if (request.method !== "POST" || request.url !== "/reset") {
-      return send(404, { error: "not_found", message: "Only POST /reset and GET /status live here." });
+    if (request.method === "GET" && request.url === "/status") return send(200, { busy, resettable: ownNode });
+
+    const route = `${request.method} ${request.url}`;
+    if (!["POST /reset", "POST /seed", "GET /demo-partner"].includes(route)) {
+      return send(404, { error: "not_found", message: "Only POST /reset, POST /seed, GET /demo-partner and GET /status live here." });
     }
     const given = Buffer.from(String(request.headers["x-reset-token"] ?? ""));
     if (given.length !== expected.length || !crypto.timingSafeEqual(given, expected)) {
-      return send(403, { error: "forbidden", message: "That reset token does not belong to this run of npm run demo." });
+      return send(403, { error: "forbidden", message: "That token does not belong to this run of npm run demo." });
     }
     if (!ownNode) {
       return send(409, {
         error: "not_resettable",
-        message: `This stack runs on an external chain (${chainId}), which cannot be emptied from here. REDEPLOY=1 npm run demo deploys a fresh contract.`,
+        message: `This stack runs on an external chain (${chainId}); demo data and resets are for a local chain only.`,
       });
     }
-    if (resetting) return send(409, { error: "busy", message: "A reset is already running." });
-    resetData(run).then(
-      () => send(200, { ok: true }),
-      (error) => {
-        say("dev", `ERROR during reset: ${error.message}`);
-        send(500, { error: "reset_failed", message: error.message });
-      },
-    );
+
+    if (route === "GET /demo-partner") {
+      const partner = run.demoEnv.demoPartner;
+      return (await demoPartnerStillThere(issuerUrl, partner))
+        ? send(200, { partner })
+        : send(404, { error: "not_found", message: "No demo data has been loaded since the last reset." });
+    }
+
+    if (busy) return send(409, { error: "busy", message: busy === "reset" ? "A reset is already running." : "Demo data is already being loaded." });
+    const body = route === "POST /reset" ? await readJson(request) : {};
+    busy = route === "POST /reset" ? "reset" : "seed";
+    try {
+      if (route === "POST /reset") await resetData(run);
+      const seeded = route === "POST /seed" || body.demoData === true ? await seedData(run) : null;
+      send(200, { ok: true, partner: seeded?.partner ?? null, created: seeded?.created ?? false });
+    } catch (error) {
+      say("dev", `ERROR during ${busy === "reset" ? "reset" : "demo data"}: ${error.message}`);
+      send(500, { error: busy === "reset" ? "reset_failed" : "seed_failed", message: error.message });
+    } finally {
+      busy = null;
+    }
   });
   server.on("error", (error) => say("dev", `the reset control could not start on ${controlUrl}: ${error.message}`));
   server.listen(PORTS.control, "127.0.0.1");
@@ -568,6 +620,7 @@ async function main() {
   say("dev", "");
   say("dev", '  Create a partner:  npm run partner:create -- --name "Example Pte Ltd" --country SG');
   if (ownNode) say("dev", '  Start clean:       the Reset button in the web app\'s top bar, or "npm run reset" (logins stay the same)');
+  if (ownNode) say("dev", '  Demo data:         "npm run seed", or "Start with demo data" when resetting, or "Use the demo partner" in the partner portal');
   say("dev", '  Verify with        "npm run e2e" in another terminal. Ctrl+C stops everything.');
   say("dev", "");
 }

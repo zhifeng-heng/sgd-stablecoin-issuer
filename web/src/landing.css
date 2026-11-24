@@ -49,10 +49,16 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: space-between;
-  padding: clamp(56px, 8.5vh, 96px) 24px clamp(36px, 6.5vh, 104px);
+  justify-content: center;
+  /* Clear of the top bar above and the live figures below; the engine reads these two paddings. */
+  padding: 64px 24px 52px;
   text-align: center;
   pointer-events: none;
+}
+/* The coin's place in the group. The engine sizes it (--coin-space) and draws the coin inside it. */
+.lspace {
+  flex: none;
+  height: var(--coin-space, 46vh);
 }
 .lkicker {
   margin: 0;
@@ -63,9 +69,9 @@
   animation: lrise 0.9s 0.1s backwards cubic-bezier(0.2, 0.7, 0.3, 1);
 }
 .ltitle {
-  margin: 16px 0 14px;
-  font: 800 clamp(34px, min(5.6vw, 9.6vh), 78px) / 1.04 var(--font-display);
-  letter-spacing: -0.035em;
+  margin: 14px 0 12px;
+  font: 800 clamp(30px, min(4.3vw, 7.2vh), 60px) / 1.06 var(--font-display);
+  letter-spacing: -0.03em;
   color: var(--ink);
   animation: lrise 0.9s 0.25s backwards cubic-bezier(0.2, 0.7, 0.3, 1);
 }
@@ -94,9 +100,11 @@
 }
 .lsub {
   margin: 0 auto;
-  max-width: 720px;
-  font-size: clamp(14px, 1.25vw, 16.5px);
-  line-height: 1.55;
+  max-width: 600px;
+  font-size: clamp(13.5px, 1.05vw, 15.5px);
+  line-height: 1.6;
+  /* Even lines: never one word stranded on the last. */
+  text-wrap: balance;
   color: var(--ink-2);
   animation: lrise 0.9s 0.45s backwards cubic-bezier(0.2, 0.7, 0.3, 1);
 }
@@ -186,6 +194,7 @@
 .ldoor:focus-visible {
   border-color: var(--coin);
   background: var(--surface);
+  backdrop-filter: none;
   box-shadow: 0 0 32px color-mix(in srgb, var(--coin) 45%, transparent);
 }
 .ldoor-icon {
@@ -297,7 +306,7 @@
 .lmode {
   position: absolute;
   left: 50%;
-  top: calc(var(--coin-cy) - var(--coin-r) * 1.05 - 48px);
+  top: calc(var(--coin-cy) - var(--coin-r) * 1.05 - 50px);
   z-index: 7;
   display: inline-flex;
   gap: 2px;
@@ -427,7 +436,7 @@
 
 /* A short window spends its height on the coin: first the hint under the button goes, then, when it
    is shorter still, the sentence under the headline. */
-@media (max-height: 780px) {
+@media (max-height: 700px) {
   .lhint {
     display: none;
   }
