@@ -600,6 +600,8 @@ async function main() {
         VITE_PRESENTER_MODE: presenterMode ? "1" : "0",
         VITE_APPROVER_TOKENS: JSON.stringify(secrets.approverTokens),
         VITE_ADMIN_TOKEN: secrets.adminToken ?? "",
+        // Presenter mode only: the sign-in page offers one click per staff login, so nobody types these.
+        VITE_STAFF_LOGINS: presenterMode ? JSON.stringify(staffUsers) : "[]",
         // Only a chain this script runs can be emptied, so only then does the app offer a Reset button.
         VITE_RESET_URL: ownNode ? controlUrl : "",
         VITE_RESET_TOKEN: ownNode ? secrets.resetToken : "",
@@ -617,6 +619,7 @@ async function main() {
   say("dev", "");
   say("dev", "  Staff logins for this run (also in .demo-env.json, readable only by you):");
   for (const user of staffUsers) say("dev", `    ${user.username.padEnd(11)} ${user.password}   roles: ${user.roles.join(", ")}`);
+  if (presenterMode) say("dev", "  No need to type them here: the web app's sign-in has a button for each.");
   say("dev", "");
   say("dev", '  Create a partner:  npm run partner:create -- --name "Example Pte Ltd" --country SG');
   if (ownNode) say("dev", '  Start clean:       the Reset button in the web app\'s top bar, or "npm run reset" (logins stay the same)');

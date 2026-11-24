@@ -4,6 +4,8 @@ import { navigate, useLocation } from "../router";
 import { setStaff, useStaff, type StaffSession } from "../session";
 import { useDemo } from "../useDemo";
 import { Controls } from "../components/Controls";
+import { hasDemoLogins } from "../components/Account";
+import { Icon } from "../components/Glyphs";
 import { LoginForm, Nav, Waiting } from "../components/Nav";
 import { Alert, useAction } from "../components/ui";
 import { Keys, Partners } from "./console/Admin";
@@ -15,28 +17,51 @@ import { Queue } from "./console/Queue";
  * emergency controls and the signing keys. It replaces the old control room and officer console,
  * which had grown to show the same approvals and the same controls twice.
  *
- * Who sees what. Signed in, every officer sees the overview and the queue, and an admin also sees
- * partners, controls and keys. On a local npm run demo the overview opens without signing in, so it
- * works as a wall display; every tab that acts on the system asks for a sign-in first.
+ * Who sees what. The tabs sit in three groups named after who uses them: everyone (watching the
+ * books), the officers (approving), the admin (partners, controls, keys). The group the signed-in
+ * login belongs to is marked. On a local npm run demo every tab shows; one the current login cannot
+ * use shows a lock, and opening it offers the login that can, in one click. Elsewhere a login sees
+ * only the groups it can use. Watching needs no sign-in on a local demo, so the overview works as a
+ * wall display.
  */
 
-type TabKey = "overview" | "approvals" | "books" | "partners" | "controls" | "keys";
-const TABS: { key: TabKey; label: string; adminOnly: boolean }[] = [
-  { key: "overview", label: "Overview", adminOnly: false },
-  { key: "approvals", label: "Approvals", adminOnly: false },
-  { key: "books", label: "Books", adminOnly: false },
-  { key: "partners", label: "Partners", adminOnly: true },
-  { key: "controls", label: "Controls", adminOnly: true },
-  { key: "keys", label: "Keys", adminOnly: true },
+type TabKey = "overview" | "books" | "approvals" | "partners" | "controls" | "keys";
+type GroupKey = "everyone" | "officers" | "admin";
+const GROUPS: { key: GroupKey; label: string; tabs: { key: TabKey; label: string }[] }[] = [
+  {
+    key: "everyone",
+    label: "Everyone",
+    tabs: [
+      { key: "overview", label: "Overview" },
+      { key: "books", label: "Books" },
+    ],
+  },
+  { key: "officers", label: "Officers", tabs: [{ key: "approvals", label: "Approvals" }] },
+  {
+    key: "admin",
+    label: "Admin",
+    tabs: [
+      { key: "partners", label: "Partners" },
+      { key: "controls", label: "Controls" },
+      { key: "keys", label: "Keys" },
+    ],
+  },
 ];
+const TABS = GROUPS.flatMap((g) => g.tabs.map((t) => ({ ...t, group: g.key })));
 const isTab = (value: string | null): value is TabKey => TABS.some((t) => t.key === value);
 
-/** What each tab needs a sign-in for, said on the tab itself when nobody is signed in. */
-const SIGN_IN_WHY: Record<Exclude<TabKey, "overview" | "books">, [string, string]> = {
-  approvals: ["Sign in to approve", "Officers approve as themselves, so every approval is recorded with a name. Treasury and compliance can approve; one person can never approve the same request twice."],
-  partners: ["Sign in as an admin", "Admins add partners, hand out their access keys and rotate them."],
-  controls: ["Sign in as an admin", "Freezing a wallet, pausing the coin and setting the minting limit are real transactions signed with the issuer's keys."],
-  keys: ["Sign in as an admin", "The issuer's signing keys and how much gas each has left."],
+/** Who a tab is for, said on the tab when the current login is not them. */
+const DOOR: Record<Exclude<TabKey, "overview" | "books">, [string, string]> = {
+  approvals: [
+    "Approvals are for the officers",
+    "The treasury and compliance officers approve, each as themselves, so every approval carries a name. Large payments need both of them.",
+  ],
+  partners: ["Partners are the admin's", "The admin adds partners, hands out their access keys and rotates them."],
+  controls: [
+    "Controls are the admin's",
+    "Freezing a wallet, pausing the coin and setting the minting limit are real transactions signed with the issuer's keys.",
+  ],
+  keys: ["Keys are the admin's", "The issuer's signing keys, what each one may do and how much gas each has left."],
 };
 
 function ConsoleBody({ auth, session, tab }: { auth: Auth; session: StaffSession | null; tab: TabKey }) {
@@ -66,10 +91,25 @@ function ConsoleBody({ auth, session, tab }: { auth: Auth; session: StaffSession
   }
 
   const state = demo.state;
-  const isAdmin = session?.user.roles.includes("admin") ?? false;
-  // Signed out (a local demo), every tab shows, each saying what it needs. Signed in, admin tabs only for admins.
-  const visible = TABS.filter((t) => !t.adminOnly || !session || isAdmin);
+  const rolesOf: Record<GroupKey, string[] | null> = {
+    everyone: null,
+    officers: state.config.policy.approvers.map((a) => a.id),
+    admin: ["admin"],
+  };
+  const has = (group: GroupKey) => {
+    const roles = rolesOf[group];
+    return !roles || (session?.user.roles.some((r) => roles.includes(r)) ?? false);
+  };
+  // A local demo shows every tab, locking the ones this login cannot use. Elsewhere a login sees its
+  // own groups, and the queue too, to watch it.
+  const everyTab = hasDemoLogins || !session;
+  const shown = (group: GroupKey) => everyTab || has(group) || group === "officers";
+  const groups = GROUPS.filter((g) => shown(g.key));
+  const visible = TABS.filter((t) => shown(t.group));
   const current = visible.some((t) => t.key === tab) ? tab : "overview";
+  const currentGroup = TABS.find((t) => t.key === current)!.group;
+  const locked = (group: GroupKey) => everyTab && !has(group);
+
   const waiting = state.mintRequests.filter((m) => m.status === "awaiting_approval").length + state.redemptions.filter((r) => r.status === "awaiting_approval").length;
   const lowKeys = (state.keys ?? []).filter((k) => k.low).length;
   const badge: Partial<Record<TabKey, ReactNode>> = {
@@ -77,43 +117,63 @@ function ConsoleBody({ auth, session, tab }: { auth: Auth; session: StaffSession
     keys: lowKeys > 0 ? <span className="tab-count fail">{lowKeys} low</span> : null,
   };
 
-  const signIn = (key: Exclude<TabKey, "overview" | "books">) => <LoginForm title={SIGN_IN_WHY[key][0]} why={SIGN_IN_WHY[key][1]} />;
+  const door = (key: Exclude<TabKey, "overview" | "books">, group: GroupKey) => (
+    <LoginForm title={DOOR[key][0]} why={DOOR[key][1]} roles={rolesOf[group] ?? undefined} />
+  );
 
   return (
     <>
       <div className="tabs console-tabs" role="tablist" aria-label="Issuer console">
-        {visible.map((t) => (
-          <button
-            key={t.key}
-            role="tab"
-            aria-selected={current === t.key}
-            className={current === t.key ? "on" : ""}
-            onClick={() => {
-              act.clear();
-              navigate(t.key === "overview" ? "/console" : `/console?tab=${t.key}`, { replace: true });
-            }}
-          >
-            {t.label}
-            {badge[t.key]}
-          </button>
-        ))}
+        {groups.map((g) => {
+          const mine = Boolean(session) && rolesOf[g.key] !== null && has(g.key);
+          return (
+            <div key={g.key} className={`tab-group${mine ? " mine" : ""}`} role="presentation">
+              <span className="tab-group-label" aria-hidden="true">
+                {g.label}
+                {mine && <em>you</em>}
+              </span>
+              <div className="tab-group-tabs" role="presentation">
+                {g.tabs.map((t) => (
+                  <button
+                    key={t.key}
+                    role="tab"
+                    aria-selected={current === t.key}
+                    aria-label={`${t.label}, ${g.label.toLowerCase()}${locked(g.key) ? ", needs another login" : ""}`}
+                    className={`${current === t.key ? "on" : ""}${locked(g.key) ? " locked" : ""}`}
+                    title={locked(g.key) ? `${g.label} only` : undefined}
+                    onClick={() => {
+                      act.clear();
+                      navigate(t.key === "overview" ? "/console" : `/console?tab=${t.key}`, { replace: true });
+                    }}
+                  >
+                    {t.label}
+                    {badge[t.key]}
+                    {locked(g.key) && <Icon name="lock" size={12} />}
+                  </button>
+                ))}
+              </div>
+            </div>
+          );
+        })}
       </div>
 
       <main className="console" role="tabpanel" aria-label={TABS.find((t) => t.key === current)!.label}>
         {current === "overview" && <Overview demo={demo} />}
         {current === "books" && <BooksTab demo={demo} />}
-        {current === "approvals" && (session ? <Queue demo={demo} session={session} /> : signIn("approvals"))}
-        {current === "partners" && (session ? <Partners demo={demo} /> : signIn("partners"))}
-        {current === "controls" &&
-          (session ? (
-            <section className="panel">
-              {act.error && <Alert text={act.error} onClose={act.clear} />}
-              <Controls demo={demo} act={act} />
-            </section>
-          ) : (
-            signIn("controls")
-          ))}
-        {current === "keys" && (session ? <Keys demo={demo} /> : signIn("keys"))}
+        {current !== "overview" && current !== "books" && (locked(currentGroup) || !session) && door(current, currentGroup)}
+        {!locked(currentGroup) && session && (
+          <>
+            {current === "approvals" && <Queue demo={demo} session={session} />}
+            {current === "partners" && <Partners demo={demo} />}
+            {current === "controls" && (
+              <section className="panel">
+                {act.error && <Alert text={act.error} onClose={act.clear} />}
+                <Controls demo={demo} act={act} />
+              </section>
+            )}
+            {current === "keys" && <Keys demo={demo} />}
+          </>
+        )}
       </main>
     </>
   );

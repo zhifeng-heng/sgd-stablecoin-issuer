@@ -346,28 +346,176 @@ main {
   color: var(--coin-ink);
   box-shadow: var(--shadow);
 }
-.site-user {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 12px;
-  font-size: 14px;
-  color: var(--ink-2);
-  padding: 6px 0;
+/* The account corner: a role badge and the role, opening a menu */
+.acct {
+  position: relative;
 }
-.site-user > span {
+.acct-btn {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 9px;
+  height: 38px;
+  padding: 0 10px 0 6px;
+  border: 1px solid var(--line-2);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink);
+  font: 600 14px/1 var(--font-body);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: border-color 120ms ease, background 120ms ease;
+}
+.acct-btn:hover,
+.acct-btn[aria-expanded="true"] {
+  border-color: var(--ink-3);
+  background: var(--surface-2);
+}
+.acct-btn > .icon:last-child {
+  color: var(--ink-3);
+  transition: transform 150ms ease;
+}
+.acct-btn[aria-expanded="true"] > .icon:last-child {
+  transform: rotate(180deg);
+}
+.acct-btn:focus-visible {
+  border-radius: 999px;
+}
+/* Stronger than the "text beside a badge" rules around it, which stack their spans */
+.role-badge,
+:is(.acct-me, .acct-item, .quick-who) > .role-badge {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 50%;
+  color: var(--ink-2);
+  background: var(--surface-2);
+  box-shadow: inset 0 0 0 1px var(--line-2);
+}
+.role-badge.r-treasury {
+  color: var(--cash-ink);
+  background: var(--cash-soft);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--cash) 45%, transparent);
+}
+.role-badge.r-compliance {
+  color: var(--coin-ink);
+  background: var(--coin-soft);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--coin) 45%, transparent);
+}
+/* A partner is a company, not a role: its initials on a solid disc */
+.role-badge.r-partner {
+  color: var(--bg);
+  background: var(--ink);
+  box-shadow: none;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  line-height: 1;
+}
+.role-badge.r-admin {
+  color: var(--wait-ink);
+  background: var(--wait-soft);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--wait) 50%, transparent);
+}
+.acct-pop {
+  position: absolute;
+  top: calc(100% + 10px);
+  right: 0;
+  z-index: 50;
+  width: 290px;
+  max-width: calc(100vw - 24px);
+  border: 1px solid var(--line-2);
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow: var(--shadow-pop);
+  overflow: hidden;
+  animation: acct-in 140ms ease-out;
+}
+@keyframes acct-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+.acct-me {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+  background: var(--surface-2);
+}
+.acct-me > span,
+.acct-item > span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
   min-width: 0;
 }
-.site-user b {
+.acct-me b {
   color: var(--ink);
-  font-weight: 700;
+  font-size: 15px;
 }
-.site-user small {
+.acct-me small {
   color: var(--ink-3);
   font-size: 12px;
+}
+.acct-me small:first-child {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.acct-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px;
+  border-top: 1px solid var(--line);
+}
+.acct-group .quick-label {
+  padding: 4px 8px 4px;
+}
+.acct-item {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 8px;
+  border: 0;
+  border-radius: 9px;
+  background: none;
+  color: var(--ink-2);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.acct-item b {
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 600;
+}
+.acct-item small {
+  font-size: 12px;
+  color: var(--ink-3);
+}
+.acct-item:hover:not(:disabled),
+.acct-item:focus-visible {
+  background: var(--surface-2);
+  outline: none;
+}
+.acct-item:disabled {
+  cursor: progress;
+  opacity: 0.6;
+}
+.acct-item > .acct-out-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+}
+.acct-item.out:hover b,
+.acct-item.out:hover .icon {
+  color: var(--danger-ink);
+}
+.acct-group .switch-error {
+  padding: 4px 8px;
 }
 
 .page-head {
@@ -1196,8 +1344,8 @@ td.coin {
 /* Staff login */
 .login {
   align-self: center;
-  width: min(378px, 100%);
-  margin-top: 6vh;
+  width: min(410px, 100%);
+  margin-top: 3vh;
   align-items: center;
   text-align: center;
   padding: 25px 23.5px;
@@ -1213,6 +1361,101 @@ td.coin {
   flex-direction: column;
   gap: 11px;
   text-align: left;
+}
+
+/* Local demo: one button per staff login, and the switches between them */
+.quick-in {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  text-align: left;
+}
+.quick-label {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+.quick-in ul {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.quick-who {
+  width: 100%;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 11px;
+  padding: 8px 12.5px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--coin) 45%, var(--line-2));
+  background: color-mix(in srgb, var(--coin) 7%, var(--surface));
+  color: var(--ink-2);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 120ms ease, background 120ms ease, transform 120ms ease;
+}
+.quick-who > span:not(.role-badge) {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.quick-who b {
+  color: var(--ink);
+  font-size: 13.5px;
+}
+.quick-who small {
+  font-size: 11.5px;
+  color: var(--ink-3);
+}
+.quick-who > .icon:last-child {
+  opacity: 0;
+  transition: opacity 120ms ease, transform 120ms ease;
+}
+.quick-who:hover:not(:disabled),
+.quick-who:focus-visible {
+  border-color: var(--coin);
+  background: color-mix(in srgb, var(--coin) 11%, var(--surface));
+}
+.quick-who:hover:not(:disabled) > .icon:last-child,
+.quick-who:focus-visible > .icon:last-child {
+  opacity: 1;
+  transform: translateX(2px);
+}
+.quick-who:disabled {
+  cursor: progress;
+  opacity: 0.6;
+}
+.linkish {
+  border: 0;
+  background: none;
+  padding: 2px 0;
+  color: var(--ink-2);
+  font: 600 12px/1.3 var(--font-body);
+  text-decoration: underline;
+  text-decoration-color: var(--line-2);
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.linkish:hover {
+  color: var(--ink);
+  text-decoration-color: currentColor;
+}
+.login-form .linkish {
+  align-self: center;
+}
+/* Its buttons sit in the row of the actions around it */
+.switch-to {
+  display: contents;
+}
+.switch-error {
+  color: var(--danger-ink);
+  font-size: 12px;
 }
 
 /* ───────────── Balance ───────────── */
@@ -2062,11 +2305,12 @@ td.coin {
     grid-template-columns: 1fr;
     gap: 0;
   }
-  .site-user {
-    margin-left: 0;
-  }
 }
 @media (max-width: 576px) {
+  /* On a phone the badge says who; the role is in the menu */
+  .acct-role {
+    display: none;
+  }
   .pane.tests {
     grid-template-columns: minmax(0, 1fr);
   }

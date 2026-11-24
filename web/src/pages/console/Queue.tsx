@@ -1,12 +1,13 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { CheckResult } from "../../../../shared/types";
-import { errorText, publicApi, type ApprovalQueue } from "../../api";
-import { fromMint, fromRedemption, isPolicy, policyReason, verdictFor, type ApprovalItem } from "../../approvals";
+import { DEMO_LOGINS, errorText, publicApi, type ApprovalQueue } from "../../api";
+import { eligibleApprovers, fromMint, fromRedemption, isPolicy, policyReason, verdictFor, type ApprovalItem } from "../../approvals";
 import { amount, clock, plural, sgd, short, stopwatch } from "../../format";
 import { trackerHref, trackerParams, TrackerLink } from "../../router";
 import type { StaffSession } from "../../session";
 import { useNow } from "../../useFlow";
 import type { Demo } from "../../useDemo";
+import { SwitchTo } from "../../components/Account";
 import { Icon } from "../../components/Glyphs";
 import { Alert, Pill, Prose, useAction } from "../../components/ui";
 
@@ -27,6 +28,9 @@ function useFlowChecks(trackingUrl: string, enabled: boolean, lastSeq: number): 
   }, [trackingUrl, enabled, lastSeq]);
   return checks;
 }
+
+/** The request a presenter switched officer on, to bring back into view once the queue reloads as them. */
+let switchedOn: string | null = null;
 
 function QueueItem({ demo, session, item, now }: { demo: Demo; session: StaffSession; item: ApprovalItem; now: number }) {
   const state = demo.state!;
@@ -58,14 +62,29 @@ function QueueItem({ demo, session, item, now }: { demo: Demo; session: StaffSes
 
   const failed = checks?.filter((c) => !c.ok).length ?? 0;
   const missing = Math.max(0, item.requiredApprovals - item.approvals.length);
-  const canAct = verdict.canApprove || verdict.canReject;
+
+  // Local demo: the logins that could give an approval still missing here, one click away.
+  const taken = new Set(item.approvals.map((a) => a.approverId));
+  const eligible = eligibleApprovers(item, policy);
+  const switchTo =
+    missing > 0 && !verdict.canApprove
+      ? DEMO_LOGINS.filter((l) => l.username !== session.user.username && l.roles.some((r) => eligible.includes(r) && !taken.has(r)))
+      : [];
+  const row = useRef<HTMLLIElement>(null);
+  useEffect(() => {
+    if (switchedOn !== item.id) return;
+    switchedOn = null;
+    const el = row.current;
+    el?.scrollIntoView({ block: "center", behavior: "smooth" });
+    el?.classList.add("flash");
+  }, [item.id]);
 
   /*
    * Two halves: what is being asked (left) and the decision (right). The automatic checks fold to one
    * line when they all passed, and open by themselves when one did not.
    */
   return (
-    <li className={`q-item ${item.kind}`}>
+    <li className={`q-item ${item.kind}`} ref={row}>
       <div className="q-what">
         <header className="q-head">
           <span className={`q-kind ${item.kind}`}>
@@ -171,18 +190,23 @@ function QueueItem({ demo, session, item, now }: { demo: Demo; session: StaffSes
           </div>
         ) : (
           <div className="actions q-actions">
-            {/* Only the buttons this login may use: a watcher sees why above, and the tracker. */}
-            {canAct && (
-              <>
-                <button className="btn primary big" onClick={approve} disabled={!verdict.canApprove || act.busy !== null}>
-                  <Icon name="check" size={16} />
-                  {act.busy === "approve" ? "Approving…" : "Approve"}
-                </button>
-                <button className="btn danger big" onClick={() => setRejecting(true)} disabled={!verdict.canReject || act.busy !== null}>
-                  <Icon name="cross" size={16} />
-                  Reject
-                </button>
-              </>
+            {/*
+              Only the buttons this login may use: a watcher sees why above, and the tracker. On a local
+              demo, a login that cannot give the approval still missing is offered the ones that can.
+            */}
+            {verdict.canApprove ? (
+              <button className="btn primary big" onClick={approve} disabled={act.busy !== null}>
+                <Icon name="check" size={16} />
+                {act.busy === "approve" ? "Approving…" : "Approve"}
+              </button>
+            ) : (
+              <SwitchTo logins={switchTo} onPick={() => (switchedOn = item.id)} />
+            )}
+            {verdict.canReject && (
+              <button className="btn danger big" onClick={() => setRejecting(true)} disabled={act.busy !== null}>
+                <Icon name="cross" size={16} />
+                Reject
+              </button>
             )}
             <TrackerLink className="btn ghost" to={trackerHref(item.trackingUrl)}>
               Open tracker <Icon name="link" size={14} />

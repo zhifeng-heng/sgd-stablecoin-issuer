@@ -186,6 +186,9 @@
   display: grid;
   grid-row: span 7;
   grid-template-rows: subgrid;
+  /* Its one column is the station's width, never what its widest content would like: a long name in
+     the actor chip ends in "…" instead of pushing the node and title into the next station. */
+  grid-template-columns: minmax(0, 1fr);
   justify-items: center;
   text-align: center;
   min-width: 0;
@@ -1365,34 +1368,15 @@
   width: auto;
   margin: 0;
   align-self: stretch;
-  display: grid;
-  gap: 12.5px;
-  align-content: start;
+  justify-content: center;
+}
+.key-form {
+  width: 100%;
+  text-align: left;
 }
 /* Inside the welcome card every control runs the card's full width, so the two ways in line up. */
 .portal-welcome .key-form {
   max-width: none;
-}
-.key-head {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: 12.5px;
-  align-items: center;
-}
-.key-head h2 {
-  margin: 0;
-}
-.key-head .hint {
-  margin: 2px 0 0;
-}
-.key-icon {
-  display: grid;
-  place-items: center;
-  width: 38px;
-  height: 38px;
-  border-radius: 11px;
-  background: var(--coin-soft);
-  color: var(--coin-ink);
 }
 .portal-inside {
   align-self: stretch;
@@ -2463,6 +2447,47 @@
   padding: 8px 14.5px;
   font-size: 12.5px;
 }
+/* Tabs grouped by who uses them, each group named above its tabs */
+.tab-group {
+  display: flex;
+  flex-direction: column;
+}
+.tab-group + .tab-group {
+  margin-left: 4px;
+  padding-left: 4px;
+  border-left: 1px solid var(--line);
+}
+.tab-group-label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 14.5px 1px;
+  font: 700 9.5px/1.3 var(--font-body);
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+.tab-group-label em {
+  font-style: normal;
+  letter-spacing: 0.04em;
+  padding: 0 5px;
+  border-radius: 899px;
+  background: color-mix(in srgb, var(--coin) 16%, transparent);
+  color: var(--coin-ink);
+}
+.tab-group.mine .tab-group-label {
+  color: var(--coin-ink);
+}
+.tab-group-tabs {
+  display: flex;
+  flex-wrap: wrap;
+}
+.console-tabs button.locked:not(.on) {
+  color: var(--ink-3);
+}
+.console-tabs button.locked .icon {
+  opacity: 0.75;
+}
 .tab-count {
   display: inline-grid;
   place-items: center;
@@ -2489,42 +2514,6 @@
 }
 
 /* The partner portal's way in on a local demo: the demo partner, below the key form. */
-.demo-partner {
-  display: grid;
-  gap: 9px;
-}
-.demo-partner-or {
-  display: flex;
-  align-items: center;
-  gap: 11px;
-  margin: 5.5px 0 2px;
-  font-size: 10.5px;
-  font-weight: 600;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--ink-3);
-}
-.demo-partner-or::before,
-.demo-partner-or::after {
-  content: "";
-  flex: 1;
-  height: 1px;
-  background: var(--line);
-}
-.demo-partner-btn {
-  justify-content: center;
-  border-color: color-mix(in srgb, var(--coin) 55%, var(--line-2));
-  color: var(--coin-ink);
-  background: var(--coin-soft);
-}
-.demo-partner-btn:hover:not(:disabled) {
-  border-color: var(--coin);
-  background: var(--coin-soft);
-  color: var(--coin-ink);
-}
-.demo-partner .fine {
-  margin: 0;
-}
 
 /* Signed in to the partner portal: who you are, in one slim bar, so the tabs start near the top. */
 .account-bar {
@@ -2810,4 +2799,26 @@ td.keys-state {
   flex-direction: column;
   align-items: flex-start;
   gap: 0;
+}
+
+/* The card a presenter switched officer on, brought back into view */
+.q-item.flash {
+  animation: q-flash 1.8s ease-out;
+}
+@keyframes q-flash {
+  0%,
+  35% {
+    box-shadow: 0 0 0 2px var(--coin);
+  }
+  100% {
+    box-shadow: 0 0 0 2px transparent;
+  }
+}
+/* Narrow: the groups wrap onto lines of their own, so their names separate them, not a rule */
+@media (max-width: 576px) {
+  .tab-group + .tab-group {
+    margin-left: 0;
+    padding-left: 0;
+    border-left: 0;
+  }
 }

@@ -358,6 +358,7 @@ export interface KeyHealth {
  * VITE_PRESENTER_MODE     "1" only for local `npm run demo`
  * VITE_APPROVER_TOKENS    presenter mode only: JSON { treasury: "...", compliance: "..." }
  * VITE_ADMIN_TOKEN        presenter mode only
+ * VITE_STAFF_LOGINS       presenter mode only: JSON [{ username, displayName, roles, password }], for one-click sign-in
  *
  * Web routes: /  (front page)   /demo  (guided demo)   /console  (issuer console)   /partner  (partner portal)   /flows/:id?t=  (tracker)
  */

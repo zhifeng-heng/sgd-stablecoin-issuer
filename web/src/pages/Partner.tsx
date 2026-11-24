@@ -6,7 +6,8 @@ import { mask } from "../format";
 import { Link, navigate, useLocation } from "../router";
 import { setPartnerKey, usePartnerKey } from "../session";
 import { usePublicConfig } from "../useFlow";
-import { Icon, type GlyphName } from "../components/Glyphs";
+import { PartnerBadge, shortName } from "../components/Account";
+import { Icon, Orchid, type GlyphName } from "../components/Glyphs";
 import { Nav } from "../components/Nav";
 import { Alert, CopyButton, WalletPill } from "../components/ui";
 import { Hooks, Requests } from "./partner/Hooks";
@@ -15,7 +16,13 @@ import { Quickstart } from "./partner/Quickstart";
 import { TryIt } from "./partner/TryIt";
 import { usePartner } from "./partner/usePartner";
 
+/**
+ * Signing in to the partner portal, laid out like the issuer console's sign-in: on a demo running on
+ * this computer, one click as the demo partner with the API key a link away; anywhere else, the key.
+ */
 function KeyEntry() {
+  const oneClick = Boolean(RESET_URL);
+  const [typed, setTyped] = useState(!oneClick);
   const [key, setKey] = useState("");
   const [show, setShow] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -42,43 +49,52 @@ function KeyEntry() {
   };
 
   return (
-    <section className="card key-entry" aria-labelledby="key-title">
-      <header className="key-head">
-        <span className="key-icon" aria-hidden="true">
-          <Icon name="keys" size={20} />
-        </span>
-        <div>
-          <h2 id="key-title">Paste your API key</h2>
-          <p className="hint">It opens your own partner account. It stays in this tab and goes nowhere but the issuer.</p>
-        </div>
-      </header>
-      <form onSubmit={submit} className="key-form">
-        <label>
-          API key
-          <span className="key-row">
-            <input
-              type={show ? "text" : "password"}
-              value={key}
-              onChange={(e) => setKey(e.target.value)}
-              placeholder="vsk_test_…"
-              autoComplete="off"
-              spellCheck={false}
-              className="mono-input"
-            />
-            <button type="button" className="btn ghost small" onClick={() => setShow((v) => !v)} aria-pressed={show}>
-              {show ? "Hide" : "Show"}
+    <section className="card login key-entry" aria-labelledby="key-title">
+      <Orchid size={40} />
+      <h1 id="key-title">Sign in to the partner portal</h1>
+      <p className="hint">Partners sign in with the API key the issuer gave them. It stays in this tab and goes nowhere but the issuer.</p>
+      {!typed && (
+        <>
+          <DemoPartnerSignIn />
+          <button type="button" className="linkish" onClick={() => setTyped(true)}>
+            Use an API key instead
+          </button>
+        </>
+      )}
+      {typed && (
+        <form onSubmit={submit} className="key-form">
+          <label>
+            API key
+            <span className="key-row">
+              <input
+                type={show ? "text" : "password"}
+                value={key}
+                onChange={(e) => setKey(e.target.value)}
+                placeholder="vsk_test_…"
+                autoComplete="off"
+                spellCheck={false}
+                className="mono-input"
+                autoFocus={oneClick}
+              />
+              <button type="button" className="btn ghost small" onClick={() => setShow((v) => !v)} aria-pressed={show}>
+                {show ? "Hide" : "Show"}
+              </button>
+            </span>
+          </label>
+          {error && <Alert text={error} />}
+          <button className="btn primary wide" type="submit" disabled={busy}>
+            {busy ? "Checking…" : "Sign in"}
+          </button>
+          {oneClick && (
+            <button type="button" className="linkish" onClick={() => setTyped(false)}>
+              Back to one-click sign-in
             </button>
-          </span>
-        </label>
-        {error && <Alert text={error} />}
-        <button className="btn primary" type="submit" disabled={busy}>
-          {busy ? "Checking…" : "Open my account"}
-        </button>
-      </form>
+          )}
+        </form>
+      )}
       <p className="fine">
         No key yet? <Link href="/start">Start here</Link> to see how to get your invitation.
       </p>
-      <DemoPartnerButton />
     </section>
   );
 }
@@ -118,12 +134,12 @@ function Inside() {
 
 /**
  * On a demo running on this computer, a way in without a key: sign in as the demo partner, loading
- * demo data first if there is none since the last reset. Renders nothing anywhere else.
+ * demo data first if there is none since the last reset. The same one-click card as the issuer
+ * console's staff logins.
  */
-function DemoPartnerButton() {
+function DemoPartnerSignIn() {
   const [phase, setPhase] = useState<"idle" | "checking" | "loading">("idle");
   const [error, setError] = useState<string | null>(null);
-  if (!RESET_URL) return null;
 
   const use = async () => {
     setError(null);
@@ -142,19 +158,18 @@ function DemoPartnerButton() {
   };
 
   return (
-    <div className="demo-partner">
-      <p className="demo-partner-or">
-        <span>or, on this demo</span>
-      </p>
-      <button type="button" className="btn big demo-partner-btn" onClick={() => void use()} disabled={phase !== "idle"}>
-        <Icon name="spark" size={17} />
-        {phase === "loading" ? "Loading demo data…" : phase === "checking" ? "Signing in…" : "Use the demo partner"}
+    <div className="quick-in">
+      <p className="quick-label">Sign in as</p>
+      <button type="button" className="quick-who" onClick={() => void use()} disabled={phase !== "idle"} autoFocus>
+        <PartnerBadge name={DEMO_PARTNER} size={34} />
+        <span>
+          <b>{shortName(DEMO_PARTNER)}</b>
+          <small>
+            {phase === "loading" ? "Loading demo data, about 15 seconds…" : phase === "checking" ? "Signing in…" : "The demo partner, with four real payments"}
+          </small>
+        </span>
+        <Icon name="arrow" size={14} />
       </button>
-      <p className="fine">
-        {phase === "loading"
-          ? `Creating ${DEMO_PARTNER} and running its first four payments on the chain. About 15 seconds.`
-          : `${DEMO_PARTNER}, a payments firm with a wallet, a test bank account and four real payments, one waiting for your approval.`}
-      </p>
       {error && <Alert text={error} />}
     </div>
   );
@@ -241,10 +256,6 @@ function Portal({ apiKey }: { apiKey: string }) {
           <DocsLink className="btn small">
             API reference <Icon name="link" size={13} />
           </DocsLink>
-          <button className="btn ghost small" onClick={() => setPartnerKey(null)}>
-            <Icon name="logout" size={14} />
-            Sign out
-          </button>
         </div>
       </section>
 

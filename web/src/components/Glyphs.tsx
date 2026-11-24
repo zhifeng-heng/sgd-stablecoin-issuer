@@ -28,7 +28,7 @@ export function Orchid({ size = 28, className }: { size?: number; className?: st
 }
 
 const paths: Record<
-  IconName | "check" | "cross" | "bolt" | "eye" | "copy" | "link" | "minus" | "arrow" | "logout" | "plus" | "trash" | "spark" | "sun" | "moon" | "auto" | "info",
+  IconName | "check" | "cross" | "bolt" | "eye" | "copy" | "link" | "minus" | "arrow" | "logout" | "plus" | "trash" | "spark" | "sun" | "moon" | "auto" | "info" | "chevron" | "lock",
   string[]
 > = {
   bank: ["M3 9.5 12 4l9 5.5", "M5.5 10v7.5M10 10v7.5M14 10v7.5M18.5 10v7.5", "M3.5 20h17"],
@@ -56,6 +56,8 @@ const paths: Record<
   copy: ["M9 9h10v11H9z", "M5 15V4h10"],
   link: ["M14 4h6v6", "M20 4 11 13", "M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"],
   arrow: ["M4 12h15", "m13.5 6.5 5.5 5.5-5.5 5.5"],
+  chevron: ["m6.5 9.5 5.5 5.5 5.5-5.5"],
+  lock: ["M6 11h12v9H6z", "M8.5 11V8a3.5 3.5 0 0 1 7 0v3"],
   logout: ["M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4", "M10 16.5 5.5 12 10 7.5", "M5.5 12H15"],
   plus: ["M12 5v14M5 12h14"],
   trash: ["M4.5 7h15", "M9.5 7V4.5h5V7", "M6.5 7l1 12.5h9l1-12.5"],

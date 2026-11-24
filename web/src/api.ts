@@ -110,6 +110,32 @@ function readApproverTokens(): Record<string, string> {
 /** Presenter mode only: each officer's token, so one presenter can play both officers. */
 export const APPROVER_TOKENS: Record<string, string> = PRESENTER_MODE ? readApproverTokens() : {};
 
+/** One of this run's staff logins, as `npm run demo` made it. */
+export interface DemoLogin {
+  username: string;
+  displayName: string;
+  roles: string[];
+  password: string;
+}
+function readDemoLogins(): DemoLogin[] {
+  try {
+    const parsed: unknown = JSON.parse(env.VITE_STAFF_LOGINS ?? "[]");
+    return Array.isArray(parsed)
+      ? parsed.filter(
+          (l): l is DemoLogin =>
+            l && typeof l.username === "string" && typeof l.password === "string" && Array.isArray(l.roles),
+        )
+      : [];
+  } catch {
+    return [];
+  }
+}
+/**
+ * Presenter mode only: this run's staff logins with their passwords, so the sign-in page can offer one
+ * click per officer. They sign in through the normal staff login. A hosted build has none.
+ */
+export const DEMO_LOGINS: DemoLogin[] = PRESENTER_MODE ? readDemoLogins() : [];
+
 export class ApiFailure extends Error {
   constructor(
     public code: string,
