@@ -4,12 +4,12 @@ import { Link, useLocation } from "../router";
 import { clearStaff, setStaff, setTheme, useStaff, useTheme, type ThemeChoice } from "../session";
 import { usePublicConfig } from "../useFlow";
 import { Icon, Orchid } from "./Glyphs";
+import { ResetData } from "./ResetData";
 
 const PAGES: [string, string][] = [
   ["/demo", "Guided demo"],
-  ["/showroom", "Control room"],
-  ["/console", "Console"],
-  ["/developers", "Developers"],
+  ["/console", "Issuer console"],
+  ["/developers", "Partner portal"],
 ];
 
 const ROLE_WORD: Record<string, string> = { treasury: "Treasury", compliance: "Compliance", admin: "Admin" };
@@ -42,7 +42,7 @@ export function ThemeSwitch() {
   );
 }
 
-/** The slim bar shared by the showroom, the console and the developer portal. */
+/** The slim bar shared by the guided demo, the issuer console and the partner portal. */
 export function Nav() {
   const { path } = useLocation();
   const staff = useStaff();
@@ -63,6 +63,7 @@ export function Nav() {
         ))}
       </ul>
       <div className="site-tools">
+        <ResetData />
         <ThemeSwitch />
         {staff && (
           <div className="site-user">

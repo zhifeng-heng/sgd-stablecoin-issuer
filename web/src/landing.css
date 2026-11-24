@@ -4,6 +4,11 @@
   mixed from the tokens, so the stage follows the theme like every other page.
 */
 .landing {
+  /* Where the coin's centre is and its radius on screen. The engine (pages/Landing.tsx, fit())
+     measures the room between the words and the button, fits the coin into it and writes both here;
+     these two are only the values for the first paint, before it has run. */
+  --coin-cy: 55.5vh;
+  --coin-r: min(29.4vw, 19.95vh);
   position: fixed;
   inset: 0;
   z-index: 100;
@@ -45,7 +50,7 @@
   flex-direction: column;
   align-items: center;
   justify-content: space-between;
-  padding: clamp(64px, 9vh, 96px) 24px clamp(64px, 10vh, 104px);
+  padding: clamp(56px, 8.5vh, 96px) 24px clamp(36px, 6.5vh, 104px);
   text-align: center;
   pointer-events: none;
 }
@@ -59,7 +64,7 @@
 }
 .ltitle {
   margin: 16px 0 14px;
-  font: 800 clamp(34px, 5.6vw, 78px) / 1.04 var(--font-display);
+  font: 800 clamp(34px, min(5.6vw, 9.6vh), 78px) / 1.04 var(--font-display);
   letter-spacing: -0.035em;
   color: var(--ink);
   animation: lrise 0.9s 0.25s backwards cubic-bezier(0.2, 0.7, 0.3, 1);
@@ -67,13 +72,20 @@
 :root[data-theme="dark"] .ltitle {
   text-shadow: 0 0 46px color-mix(in srgb, var(--coin) 30%, transparent);
 }
-.ltitle span {
+.ltitle-line {
+  display: inline-block;
+}
+.ltitle .lgrad {
   background: linear-gradient(100deg, var(--coin-ink), var(--coin) 28%, var(--cash-ink) 62%, var(--coin-ink));
   background-size: 220% 100%;
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
   animation: lshimmer 8s linear infinite;
+}
+/* Redeeming ends in cash, so its phrase leads with the cash colour. */
+.ltitle .lgrad.cash {
+  background-image: linear-gradient(100deg, var(--cash-ink), var(--cash) 28%, var(--coin-ink) 62%, var(--cash-ink));
 }
 @keyframes lshimmer {
   to {
@@ -196,36 +208,134 @@
   margin-left: 4px;
 }
 
-/* Which way the money flows: cash from the left, coins to the right. */
+/* Which way the money flows. Each label stands outside the whole scene, just past the ring the doors
+   travel on (2 coin-radii wide, see the engine), and never against the edge of the screen. Chevrons
+   run in the direction of travel, and turn round when the scene plays a redemption. */
 .lside {
+  --ring: min(calc(2 * var(--coin-r)), calc(50vw - 92px));
+  --stand: min(calc(var(--ring) + 104px), calc(50vw - 216px));
   position: absolute;
-  top: 55.5%;
+  top: var(--coin-cy);
   z-index: 4;
-  display: grid;
-  gap: 5px;
-  font: 500 10.5px/1 var(--font-mono);
-  letter-spacing: 0.22em;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  font: 600 12px/1 var(--font-mono);
+  letter-spacing: 0.24em;
   text-transform: uppercase;
-  color: var(--ink-3);
+  color: var(--ink-2);
   transform: translateY(-50%);
   animation: ldoorin 1.4s 1.2s backwards;
 }
+.lside-text {
+  display: grid;
+  gap: 8px;
+}
 .lside b {
-  font: 800 22px/1 var(--font-display);
-  letter-spacing: 0;
+  font: 800 clamp(30px, 3.1vw, 44px) / 1 var(--font-display);
+  letter-spacing: -0.02em;
 }
 .lside-in {
-  left: clamp(18px, 4vw, 64px);
+  right: calc(50% + var(--stand));
+  text-align: right;
 }
-.lside-in b {
+.lside-in b,
+.lside-in .lflow {
   color: var(--cash-ink);
 }
 .lside-out {
-  right: clamp(18px, 4vw, 64px);
-  text-align: right;
+  left: calc(50% + var(--stand));
 }
-.lside-out b {
+.lside-out b,
+.lside-out .lflow {
   color: var(--coin-ink);
+}
+:root[data-theme="dark"] .lside-in b {
+  text-shadow: 0 0 28px color-mix(in srgb, var(--cash) 60%, transparent);
+}
+:root[data-theme="dark"] .lside-out b {
+  text-shadow: 0 0 28px color-mix(in srgb, var(--coin) 60%, transparent);
+}
+/* Three chevrons lighting up one after another, left to right: the way the value moves. */
+.lflow {
+  display: inline-flex;
+  gap: 4px;
+}
+.lflow i {
+  width: 10px;
+  height: 10px;
+  border-top: 2.5px solid currentColor;
+  border-right: 2.5px solid currentColor;
+  transform: rotate(45deg);
+  opacity: 0.3;
+  animation: lflow 1.5s ease-in-out infinite;
+}
+.lflow i:nth-child(2) {
+  animation-delay: 0.2s;
+}
+.lflow i:nth-child(3) {
+  animation-delay: 0.4s;
+}
+/* A redemption runs the other way: the chevrons point left and light up right to left. */
+.lflow.rev {
+  flex-direction: row-reverse;
+}
+.lflow.rev i {
+  transform: rotate(-135deg);
+}
+@keyframes lflow {
+  0%,
+  100% {
+    opacity: 0.3;
+  }
+  35% {
+    opacity: 1;
+  }
+}
+
+/* Issue or redeem: which way the scene is playing, and a way to choose. It sits just above the coin. */
+.lmode {
+  position: absolute;
+  left: 50%;
+  top: calc(var(--coin-cy) - var(--coin-r) * 1.05 - 48px);
+  z-index: 7;
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 999px;
+  border: 1px solid var(--line-2);
+  background: color-mix(in srgb, var(--surface) 80%, transparent);
+  backdrop-filter: blur(6px);
+  transform: translateX(-50%);
+  animation: ldoorin 1.2s 0.9s backwards;
+}
+.lmode button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 13px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink-3);
+  font: 500 11.5px/1 var(--font-mono);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.25s, color 0.25s;
+}
+.lmode button b {
+  font: 700 12.5px/1 var(--font-body);
+}
+.lmode button:hover {
+  color: var(--ink);
+}
+.lmode button[aria-pressed="true"] {
+  background: var(--coin-soft);
+  color: var(--coin-ink);
+}
+.lmode button[aria-pressed="true"]:last-child {
+  background: var(--cash-soft);
+  color: var(--cash-ink);
 }
 
 .lfoot {
@@ -265,6 +375,7 @@
 .landing.leaving .lbottom,
 .landing.leaving .lfoot,
 .landing.leaving .ltop,
+.landing.leaving .lmode,
 .landing.leaving .lside {
   opacity: 0;
   transform: scale(1.06);
@@ -272,6 +383,9 @@
 }
 .landing.leaving .lside {
   transform: translateY(-50%) scale(1.06);
+}
+.landing.leaving .lmode {
+  transform: translateX(-50%) scale(1.06);
 }
 .landing.leaving .ldoor {
   opacity: 0 !important;
@@ -311,21 +425,45 @@
   }
 }
 
-@media (max-width: 760px) {
-  /* Two sentences, two lines: never a break in the middle of one. */
-  .ltitle span {
-    display: block;
+/* A short window spends its height on the coin: first the hint under the button goes, then, when it
+   is shorter still, the sentence under the headline. */
+@media (max-height: 780px) {
+  .lhint {
+    display: none;
   }
+}
+@media (max-height: 600px) {
+  .lsub {
+    display: none;
+  }
+}
+/* Below this width there is no room outside the ring for the two labels; the switch still says which
+   way the scene is playing. */
+@media (max-width: 1120px) {
   .lside {
     display: none;
+  }
+}
+@media (max-width: 760px) {
+  /* On a phone the live figures at the foot wrap onto three lines, so the way in stands clear of them. */
+  .lhero {
+    padding-bottom: 96px;
+  }
+  /* Two sentences, two lines: never a break in the middle of one. */
+  .ltitle .lgrad {
+    display: block;
   }
   .ldoor-blurb {
     display: none;
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .ltitle span,
+  .ltitle .lgrad,
   .lenter {
     animation: none;
+  }
+  .lflow i {
+    animation: none;
+    opacity: 0.75;
   }
 }

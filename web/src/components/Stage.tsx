@@ -4,7 +4,7 @@ import type { AppState, ApprovalRecord, Customer, MintRequest, PolicyInfo, Redem
 import type { Demo } from "../useDemo";
 import { amount, clock, plural, sgd, short } from "../format";
 import { approverLabel } from "../approvals";
-import { Link, trackerHref } from "../router";
+import { trackerHref, TrackerLink } from "../router";
 import { Icon, Orchid } from "./Glyphs";
 import { Pill } from "./ui";
 
@@ -506,10 +506,10 @@ export function Stage({ demo, customerId }: { demo: Demo; customerId?: string | 
           </p>
         </div>
         {flow?.req.trackingUrl && (
-          <Link className="btn small" href={trackerHref(flow.req.trackingUrl)}>
+          <TrackerLink className="btn small" to={trackerHref(flow.req.trackingUrl)}>
             Open the live tracker
-            <Icon name="arrow" size={14} />
-          </Link>
+            <Icon name="link" size={14} />
+          </TrackerLink>
         )}
       </header>
 

@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { publicApi } from "../api";
+import { DocsLink } from "../components/DocsLink";
 import { sgdShort } from "../format";
 import { Link } from "../router";
 import { usePublicConfig } from "../useFlow";
@@ -53,11 +53,11 @@ export function StartPage() {
             <span className="start-no" aria-hidden="true">
               2
             </span>
-            <h2>Open the developer portal and press the five buttons in Try it</h2>
+            <h2>Open the partner portal and press the five buttons in Try it</h2>
             <p>No coding needed. Make a test wallet, ask for coins, send the money from your test bank, watch it, get cash back.</p>
             <div className="actions">
               <Link className="btn primary" href="/developers">
-                Open the developer portal <Icon name="arrow" size={14} />
+                Open the partner portal <Icon name="arrow" size={14} />
               </Link>
             </div>
           </li>
@@ -123,9 +123,9 @@ export function StartPage() {
               </li>
             </ul>
             <div className="actions">
-              <a className="btn" href={publicApi.docsUrl} target="_blank" rel="noreferrer">
+              <DocsLink className="btn">
                 API reference <Icon name="link" size={14} />
-              </a>
+              </DocsLink>
               <Link className="btn ghost" href="/developers?tab=quickstart">
                 Quickstart <Icon name="arrow" size={14} />
               </Link>

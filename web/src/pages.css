@@ -1,5 +1,5 @@
 /*
-  The three new pages: the flow tracker (the main stage), the officer console and the developer portal.
+  The three new pages: the flow tracker (the main stage), the issuer console and the partner portal.
   Built only from the tokens in styles.css.
 */
 
@@ -161,17 +161,21 @@
 .fl {
   position: relative;
 }
+/* Seven columns sharing seven rows. Each station spans all seven rows as a subgrid, so the parts of
+   every station line up across the line: the titles on one row, who acted on the next, the detail
+   cards starting level and ending level, and every time on a single baseline at the foot. */
 .fl-stations {
   position: relative;
   z-index: 1;
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
-  gap: 0 clamp(6px, 0.8vw, 14px);
+  gap: 6px clamp(8px, 0.9vw, 16px);
 }
 .fl-st {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
+  display: grid;
+  grid-row: span 7;
+  grid-template-rows: subgrid;
+  justify-items: center;
   text-align: center;
   min-width: 0;
 }
@@ -184,7 +188,7 @@
 }
 .fl-node {
   position: relative;
-  margin-top: 20px;
+  margin-top: 14px;
   width: clamp(52px, 3.4vw, 64px);
   height: clamp(52px, 3.4vw, 64px);
   border-radius: 50%;
@@ -220,25 +224,52 @@
 .fl-badge:empty {
   display: none;
 }
-.fl-body {
-  width: 100%;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 6px;
-  padding-top: 12px;
+.fl-state {
+  align-self: end;
+  padding-top: 6px;
 }
-.fl-body h3 {
-  font-size: clamp(14.5px, 1.05vw, 19px);
+.fl-state:has(.sr-only:only-child) {
+  padding-top: 0;
+}
+.fl-title {
+  align-self: start;
+  font-size: clamp(14.5px, 1.05vw, 18px);
   font-weight: 700;
   line-height: 1.25;
+  letter-spacing: -0.01em;
   text-wrap: balance;
+}
+.fl-actor {
+  align-self: start;
+  max-width: 100%;
+}
+/* The details of a step: written for reading, so left-aligned, in a quiet panel that is the same
+   height in every column. */
+.fl-card {
+  align-self: stretch;
+  justify-self: stretch;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  padding: 11px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  text-align: left;
+}
+.fl-card:empty {
+  border-color: transparent;
+  background: none;
 }
 
 /* Six states, each different at a glance and each with its own icon and word. */
-.fl-st.is-pending .fl-body h3 {
+.fl-st.is-pending .fl-title {
   color: var(--ink-3);
+}
+/* A step not reached yet keeps its shape but recedes. */
+.fl-st.is-pending .fl-card {
+  opacity: 0.6;
 }
 .fl-st.is-active .fl-node {
   color: var(--ink);
@@ -289,8 +320,19 @@
 .fl-st.is-skipped .fl-badge {
   background: var(--ink-3);
 }
-.fl-st.is-skipped .fl-body {
+.fl-st.is-skipped :is(.fl-state, .fl-title, .fl-actor, .fl-card, .fl-time) {
   opacity: 0.7;
+}
+/* The step the process is on gets an edge in its own colour, so the eye finds it first. */
+.fl-st.is-waiting .fl-card {
+  border-color: color-mix(in srgb, var(--wait) 55%, var(--line));
+}
+.fl-st.is-active .fl-card {
+  border-color: color-mix(in srgb, var(--coin) 45%, var(--line));
+}
+.fl-st.is-failed .fl-card {
+  border-color: color-mix(in srgb, var(--danger) 55%, var(--line));
+  background: var(--danger-soft);
 }
 
 .actor {
@@ -326,7 +368,7 @@
 .fl-wait {
   display: flex;
   flex-direction: column;
-  align-items: center;
+  align-items: flex-start;
   gap: 1px;
   padding: 6px 10px;
   border-radius: 8px;
@@ -336,15 +378,23 @@
   font-size: 13px;
   line-height: 1.35;
 }
+/* Who is awaited is the point; the reason after it is context, so the sentence is not one bold block. */
+.fl-wait b {
+  font-weight: 600;
+}
+.fl-card .fl-wait {
+  line-height: 1.45;
+}
 .fl-wait .mono {
   font-size: clamp(16px, 1.2vw, 20px);
   font-weight: 500;
   font-variant-numeric: tabular-nums;
 }
 .fl-detail {
-  font-size: clamp(12.5px, 0.85vw, 14.5px);
+  font-size: clamp(12.5px, 0.82vw, 14px);
   color: var(--ink-2);
-  line-height: 1.4;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
 }
 .fl-checks {
   display: flex;
@@ -400,10 +450,47 @@
 .refs .mono {
   font-size: 12px;
 }
+.fl-card .refs {
+  align-items: stretch;
+  gap: 8px;
+}
+.fl-card > :not(:first-child).refs {
+  margin-top: 2px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line-2);
+}
+.fl-card .refs li {
+  justify-content: flex-start;
+  gap: 2px 6px;
+}
+.fl-card .ref-label {
+  flex-basis: 100%;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.fl-card .refs .mono {
+  font-size: 12.5px;
+  color: var(--ink);
+}
+.fl-card .ref-solo {
+  font-weight: 600;
+  color: var(--ink-2);
+}
+/* Every time on one baseline at the foot of the line: when it happened, and how long it took. */
 .fl-time {
+  align-self: start;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0 8px;
   font: 12px/1.4 var(--font-mono);
   color: var(--ink-3);
   font-variant-numeric: tabular-nums;
+}
+.fl-time time {
+  color: var(--ink-2);
 }
 
 .fl-rail {
@@ -824,11 +911,32 @@
   }
   .fl-st {
     display: grid;
+    grid-row: auto;
+    grid-template-rows: none;
     grid-template-columns: 56px 46px minmax(0, 1fr);
-    column-gap: 16px;
+    gap: 6px 16px;
     align-items: start;
+    justify-items: start;
     text-align: left;
     padding-bottom: 22px;
+  }
+  .fl-anchor,
+  .fl-node {
+    grid-row: 1 / span 6;
+  }
+  .fl-state,
+  .fl-title,
+  .fl-actor,
+  .fl-card,
+  .fl-time {
+    grid-column: 3;
+    align-self: start;
+  }
+  .fl-state:has(.sr-only:only-child) {
+    display: none;
+  }
+  .fl-time {
+    justify-content: flex-start;
   }
   .fl-st:last-child {
     padding-bottom: 4px;
@@ -850,10 +958,6 @@
     width: 12px;
     height: 1.5px;
     transform: translateY(-50%);
-  }
-  .fl-body {
-    align-items: flex-start;
-    padding-top: 2px;
   }
   .fl-wait {
     align-items: flex-start;
@@ -1214,7 +1318,7 @@
   font-size: 13px;
 }
 
-/* ───────────────────────── Developer portal ───────────────────────── */
+/* ───────────────────────── Partner portal ───────────────────────── */
 
 .dev {
   display: flex;
@@ -2012,4 +2116,40 @@
   .story-choices {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+
+/* ───────────── The console: one back office, five tabs ───────────── */
+.console-tabs {
+  align-self: flex-start;
+}
+.console-tabs button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 9px 16px;
+  font-size: 14px;
+}
+.tab-count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  font: 700 11.5px/1 var(--font-mono);
+}
+.tab-count.wait {
+  background: var(--wait-soft);
+  color: var(--wait-ink);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--wait) 50%, transparent);
+}
+.tab-count.fail {
+  background: var(--danger-soft);
+  color: var(--danger-ink);
+}
+.console-overview {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
 }

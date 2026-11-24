@@ -1,6 +1,6 @@
 import type { Partner } from "../../../../shared/api-v1";
 import { amount, sgd, short, stamp } from "../../format";
-import { Link, trackerHref } from "../../router";
+import { trackerHref, TrackerLink } from "../../router";
 import { Icon } from "../../components/Glyphs";
 import { Alert, CopyButton, Pill, StatusPill, WalletPill } from "../../components/ui";
 import type { PartnerData } from "./usePartner";
@@ -132,9 +132,9 @@ export function Overview({ data, symbol }: { data: PartnerData; symbol: string }
                     <td className="mono">{m.reference ?? "—"}</td>
                     <td className="mono">{short(m.walletAddress)}</td>
                     <td>
-                      <Link href={trackerHref(m.trackingUrl)} className="inline-link">
-                        Open <Icon name="arrow" size={13} />
-                      </Link>
+                      <TrackerLink to={trackerHref(m.trackingUrl)} className="inline-link">
+                        Open <Icon name="link" size={13} />
+                      </TrackerLink>
                     </td>
                   </tr>
                 ))}
@@ -175,9 +175,9 @@ export function Overview({ data, symbol }: { data: PartnerData; symbol: string }
                     </td>
                     <td className="mono">{short(r.walletAddress)}</td>
                     <td>
-                      <Link href={trackerHref(r.trackingUrl)} className="inline-link">
-                        Open <Icon name="arrow" size={13} />
-                      </Link>
+                      <TrackerLink to={trackerHref(r.trackingUrl)} className="inline-link">
+                        Open <Icon name="link" size={13} />
+                      </TrackerLink>
                     </td>
                   </tr>
                 ))}

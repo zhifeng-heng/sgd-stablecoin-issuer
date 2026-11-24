@@ -10,7 +10,7 @@
  *
  * Modes:
  *   npm run demo            local devnet (chain 31337, a block every 2 s), presenter mode ON so the
- *                           showroom works without logins; staff logins are printed as well.
+ *                           guided demo works without logins; staff logins are printed as well.
  *   npm run rehearse        a stand-in for a public chain, still on this machine: chain id 31338,
  *                           200 ms blocks, 2 confirmations per step, six freshly generated role keys
  *                           (funded from the node's faucet account by real transfers), hosted-style
@@ -23,10 +23,17 @@
  *
  * Any other variable set in the environment (MINT_INTENT_TTL_SECONDS, AUTO_APPROVE_MAX_CENTS, ...)
  * reaches the services unchanged. ISSUER_RPC_URL points only the issuer at a different RPC URL.
+ *
+ * Reset, while it runs (local chain only): POST http://127.0.0.1:4900/reset with this run's
+ * x-reset-token, which is what the web app's Reset button and "npm run reset" do. The issuer, the
+ * bank and the chain are stopped, both databases are wiped, the chain starts empty and the contract
+ * is deployed again. The web app keeps running and every secret, token and staff login stays the
+ * same, so open pages, the e2e and partner:create carry on against the clean stack.
  */
 import { spawn } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
+import http from "node:http";
 import { createRequire } from "node:module";
 import net from "node:net";
 import path from "node:path";
@@ -42,11 +49,12 @@ const chainId = rehearse ? REHEARSAL_CHAIN_ID : Number(process.env.CHAIN_ID ?? L
 const isLocal = chainId === LOCAL_CHAIN_ID;
 /** We run the node ourselves for the local devnet and for the rehearsal. */
 const ownNode = isLocal || rehearse;
-const PORTS = { rpc: 8545, issuer: 4000, bank: 4100, web: 5173 };
+const PORTS = { rpc: 8545, issuer: 4000, bank: 4100, web: 5173, control: 4900 };
 const rpcUrl = ownNode ? `http://127.0.0.1:${PORTS.rpc}` : process.env.RPC_URL;
 const issuerUrl = `http://localhost:${PORTS.issuer}`;
 const bankUrl = `http://localhost:${PORTS.bank}`;
 const webUrl = `http://localhost:${PORTS.web}`;
+const controlUrl = `http://127.0.0.1:${PORTS.control}`;
 const presenterMode = !rehearse;
 const verbose = process.env.VERBOSE === "1";
 
@@ -101,6 +109,8 @@ function pipeLines(stream, name, filter) {
 
 const children = new Map();
 let shuttingDown = false;
+/** Children being stopped on purpose (a reset): their exit is expected, not a crash. */
+const stopping = new Set();
 
 function start(name, command, args, options = {}) {
   const child = spawn(command, args, {
@@ -114,7 +124,7 @@ function start(name, command, args, options = {}) {
   children.set(name, child);
   child.on("exit", (code, signal) => {
     children.delete(name);
-    if (shuttingDown || options.oneShot) return;
+    if (shuttingDown || options.oneShot || stopping.has(name)) return;
     say("dev", `${name} exited unexpectedly (${signal ?? `code ${code}`}); stopping everything.`);
     void shutdown(1);
   });
@@ -138,6 +148,19 @@ function killGroup(child, signal) {
   } catch {
     // already gone
   }
+}
+
+/** Stops one child and waits until it has really gone. */
+async function stop(name) {
+  const child = children.get(name);
+  if (!child) return;
+  stopping.add(name);
+  killGroup(child, "SIGTERM");
+  const deadline = Date.now() + 5000;
+  while (children.has(name) && Date.now() < deadline) await sleep(100);
+  if (children.has(name)) killGroup(child, "SIGKILL");
+  while (children.has(name)) await sleep(50);
+  stopping.delete(name);
 }
 
 async function shutdown(code = 0) {
@@ -264,33 +287,21 @@ async function rehearsalKeys() {
   return keys;
 }
 
-/* ───────────── Main ───────────── */
+/* ───────────── The half that holds the data: chain, contract, bank, issuer ───────────── */
 
-async function main() {
-  for (const pkg of ["contracts", "services/bank", "services/issuer"]) {
-    if (!fs.existsSync(at(pkg, "node_modules"))) {
-      throw new Error(`${pkg} is not installed. Run "npm run setup" first.`);
-    }
-  }
-  if (!ownNode && !rpcUrl) throw new Error(`CHAIN_ID is ${chainId}: RPC_URL must be set too.`);
+const deploymentFile = at("contracts", "deployments", `${chainId}.json`);
+/** Stopped in this order on a reset: whatever depends on another goes first. */
+const BACKEND = ["issuer", "bank", "chain"];
 
-  const webInstalled = fs.existsSync(at("web", "node_modules"));
-  const needed = [
-    ...(ownNode ? [["Hardhat node", PORTS.rpc]] : []),
-    ["issuer", PORTS.issuer],
-    ["sandbox bank", PORTS.bank],
-    ...(webInstalled ? [["web app", PORTS.web]] : []),
-  ];
-  for (const [what, port] of needed) {
-    if (await portInUse(port)) throw new Error(`Port ${port} (${what}) is already in use. Stop whatever is listening there and try again.`);
-  }
-
-  const deploymentFile = at("contracts", "deployments", `${chainId}.json`);
-  const freshDeployment = ownNode || process.env.REDEPLOY === "1" || !fs.existsSync(deploymentFile);
-
+/**
+ * Starts the chain and its contract, the sandbox bank and the issuer. Run once at startup and again
+ * by every reset. The secrets and logins are handed in, never made here, so a reset leaves every
+ * token, login and the running web app valid.
+ */
+async function bootBackend({ secrets, staffUsers, fresh }) {
   // A fresh contract starts with zero supply, so the bank and the issuer must start from empty books too.
   // Only the databases are wiped; the downloaded sanctions list (data/sanctions) is kept between runs.
-  if (freshDeployment) {
+  if (fresh) {
     for (const dir of [at("services", "bank", "data", "pg"), at("services", "issuer", "data", "pg")]) {
       fs.rmSync(dir, { recursive: true, force: true });
     }
@@ -299,33 +310,6 @@ async function main() {
   } else {
     say("dev", `keeping existing deployment and databases for chain ${chainId} (set REDEPLOY=1 to start over)`);
   }
-
-  const staffUsers = [
-    { username: "treasury", displayName: "Treasury user", roles: ["treasury"], password: password() },
-    { username: "compliance", displayName: "Compliance user", roles: ["compliance"], password: password() },
-    { username: "admin", displayName: "Admin user", roles: ["admin"], password: password() },
-  ];
-  const secrets = {
-    bankApiKey: secret(),
-    bankWebhookSecret: secret(),
-    trackingSecret: secret(32),
-    approverTokens: presenterMode ? { treasury: secret(), compliance: secret() } : {},
-    adminToken: presenterMode ? secret() : null,
-  };
-  const demoEnv = {
-    createdAt: new Date().toISOString(),
-    mode: rehearse ? "rehearsal" : isLocal ? "local" : "external-chain",
-    presenterMode,
-    chainId,
-    rpcUrl,
-    issuerUrl,
-    bankUrl,
-    webUrl,
-    ...secrets,
-    staffUsers,
-  };
-  fs.writeFileSync(at(".demo-env.json"), JSON.stringify(demoEnv, null, 2) + "\n", { mode: 0o600 });
-  fs.chmodSync(at(".demo-env.json"), 0o600);
 
   /* 1. Chain */
   if (ownNode) {
@@ -359,7 +343,7 @@ async function main() {
         ...roleKeys,
       }
     : {};
-  if (freshDeployment) {
+  if (fresh) {
     await runToCompletion("deploy", bin("contracts", "hardhat"), ["run", "scripts/deploy.ts", "--network", isLocal ? "localhost" : "target"], {
       cwd: at("contracts"),
       env: chainEnv,
@@ -418,6 +402,141 @@ async function main() {
   } catch {
     say("dev", "WARNING: the sanctions list is not loaded. Onboarding and minting are refused until it is (the issuer keeps retrying).");
   }
+}
+
+/* ───────────── Reset ───────────── */
+
+let resetting = false;
+
+/**
+ * Empties the running demo: every customer, partner, payment, coin and ledger line goes, and the
+ * contract is deployed again on an empty chain. Logins and tokens stay as they are.
+ */
+async function resetData(run) {
+  resetting = true;
+  const began = Date.now();
+  try {
+    say("dev", "");
+    say("dev", "Reset requested: stopping the issuer, the bank and the chain ...");
+    for (const name of BACKEND) await stop(name);
+    // A restarted server must find its port free, or it would fail and take the whole stack down.
+    for (const port of [PORTS.issuer, PORTS.bank, ...(ownNode ? [PORTS.rpc] : [])]) {
+      await waitFor(`port ${port} to be released`, async () => !(await portInUse(port)), 15_000);
+    }
+    await bootBackend({ ...run, fresh: true });
+    run.demoEnv.resetAt = new Date().toISOString();
+    fs.writeFileSync(at(".demo-env.json"), JSON.stringify(run.demoEnv, null, 2) + "\n", { mode: 0o600 });
+    say("dev", `Reset done in ${((Date.now() - began) / 1000).toFixed(1)} s: empty books, a fresh contract, the same logins.`);
+    say("dev", "");
+  } finally {
+    resetting = false;
+  }
+}
+
+/**
+ * A small control server on this machine only (127.0.0.1), for the web app's Reset button and
+ * "npm run reset". Every request carries this run's reset token.
+ */
+function startControl(run) {
+  const allowed = new Set([webUrl, webUrl.replace("localhost", "127.0.0.1")]);
+  const expected = Buffer.from(run.secrets.resetToken);
+  const server = http.createServer((request, response) => {
+    const origin = request.headers.origin;
+    const cors = origin && allowed.has(origin)
+      ? { "access-control-allow-origin": origin, vary: "origin", "access-control-allow-headers": "x-reset-token", "access-control-allow-methods": "GET, POST, OPTIONS" }
+      : {};
+    const send = (status, body) => {
+      response.writeHead(status, { ...cors, "content-type": "application/json" });
+      response.end(JSON.stringify(body));
+    };
+    if (request.method === "OPTIONS") {
+      response.writeHead(204, cors);
+      response.end();
+      return;
+    }
+    if (request.method === "GET" && request.url === "/status") return send(200, { resetting, resettable: ownNode });
+    if (request.method !== "POST" || request.url !== "/reset") {
+      return send(404, { error: "not_found", message: "Only POST /reset and GET /status live here." });
+    }
+    const given = Buffer.from(String(request.headers["x-reset-token"] ?? ""));
+    if (given.length !== expected.length || !crypto.timingSafeEqual(given, expected)) {
+      return send(403, { error: "forbidden", message: "That reset token does not belong to this run of npm run demo." });
+    }
+    if (!ownNode) {
+      return send(409, {
+        error: "not_resettable",
+        message: `This stack runs on an external chain (${chainId}), which cannot be emptied from here. REDEPLOY=1 npm run demo deploys a fresh contract.`,
+      });
+    }
+    if (resetting) return send(409, { error: "busy", message: "A reset is already running." });
+    resetData(run).then(
+      () => send(200, { ok: true }),
+      (error) => {
+        say("dev", `ERROR during reset: ${error.message}`);
+        send(500, { error: "reset_failed", message: error.message });
+      },
+    );
+  });
+  server.on("error", (error) => say("dev", `the reset control could not start on ${controlUrl}: ${error.message}`));
+  server.listen(PORTS.control, "127.0.0.1");
+}
+
+/* ───────────── Main ───────────── */
+
+async function main() {
+  for (const pkg of ["contracts", "services/bank", "services/issuer"]) {
+    if (!fs.existsSync(at(pkg, "node_modules"))) {
+      throw new Error(`${pkg} is not installed. Run "npm run setup" first.`);
+    }
+  }
+  if (!ownNode && !rpcUrl) throw new Error(`CHAIN_ID is ${chainId}: RPC_URL must be set too.`);
+
+  const webInstalled = fs.existsSync(at("web", "node_modules"));
+  const needed = [
+    ...(ownNode ? [["Hardhat node", PORTS.rpc]] : []),
+    ["issuer", PORTS.issuer],
+    ["sandbox bank", PORTS.bank],
+    ["reset control", PORTS.control],
+    ...(webInstalled ? [["web app", PORTS.web]] : []),
+  ];
+  for (const [what, port] of needed) {
+    if (await portInUse(port)) throw new Error(`Port ${port} (${what}) is already in use. Stop whatever is listening there and try again.`);
+  }
+
+  const freshDeployment = ownNode || process.env.REDEPLOY === "1" || !fs.existsSync(deploymentFile);
+
+  const staffUsers = [
+    { username: "treasury", displayName: "Treasury user", roles: ["treasury"], password: password() },
+    { username: "compliance", displayName: "Compliance user", roles: ["compliance"], password: password() },
+    { username: "admin", displayName: "Admin user", roles: ["admin"], password: password() },
+  ];
+  const secrets = {
+    bankApiKey: secret(),
+    bankWebhookSecret: secret(),
+    trackingSecret: secret(32),
+    approverTokens: presenterMode ? { treasury: secret(), compliance: secret() } : {},
+    adminToken: presenterMode ? secret() : null,
+    resetToken: secret(),
+  };
+  const demoEnv = {
+    createdAt: new Date().toISOString(),
+    mode: rehearse ? "rehearsal" : isLocal ? "local" : "external-chain",
+    presenterMode,
+    chainId,
+    rpcUrl,
+    issuerUrl,
+    bankUrl,
+    webUrl,
+    controlUrl,
+    ...secrets,
+    staffUsers,
+  };
+  fs.writeFileSync(at(".demo-env.json"), JSON.stringify(demoEnv, null, 2) + "\n", { mode: 0o600 });
+  fs.chmodSync(at(".demo-env.json"), 0o600);
+  const run = { secrets, staffUsers, demoEnv };
+
+  await bootBackend({ ...run, fresh: freshDeployment });
+  startControl(run);
 
   /* 5. Web app, when it is there */
   if (webInstalled) {
@@ -429,6 +548,9 @@ async function main() {
         VITE_PRESENTER_MODE: presenterMode ? "1" : "0",
         VITE_APPROVER_TOKENS: JSON.stringify(secrets.approverTokens),
         VITE_ADMIN_TOKEN: secrets.adminToken ?? "",
+        // Only a chain this script runs can be emptied, so only then does the app offer a Reset button.
+        VITE_RESET_URL: ownNode ? controlUrl : "",
+        VITE_RESET_TOKEN: ownNode ? secrets.resetToken : "",
       },
     });
   }
@@ -439,12 +561,13 @@ async function main() {
   say("dev", `  Sandbox bank  ${bankUrl}`);
   say("dev", `  Chain RPC     ${rpcUrl}   (chain ${chainId})`);
   say("dev", webInstalled ? `  Web app       ${webUrl}   (start here; the guided demo is at ${webUrl}/demo)` : "  Web app       not started (web/node_modules not found)");
-  say("dev", `  Presenter mode ${presenterMode ? "ON: the guided demo and the control room work without logins" : "off: officers and admins log in"}`);
+  say("dev", `  Presenter mode ${presenterMode ? "ON: the guided demo and the issuer console's overview work without logins" : "off: officers and admins log in"}`);
   say("dev", "");
   say("dev", "  Staff logins for this run (also in .demo-env.json, readable only by you):");
   for (const user of staffUsers) say("dev", `    ${user.username.padEnd(11)} ${user.password}   roles: ${user.roles.join(", ")}`);
   say("dev", "");
   say("dev", '  Create a partner:  npm run partner:create -- --name "Example Pte Ltd" --country SG');
+  if (ownNode) say("dev", '  Start clean:       the Reset button in the web app\'s top bar, or "npm run reset" (logins stay the same)');
   say("dev", '  Verify with        "npm run e2e" in another terminal. Ctrl+C stops everything.');
   say("dev", "");
 }

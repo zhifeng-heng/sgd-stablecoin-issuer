@@ -2092,3 +2092,174 @@ body,
     transition-duration: 0.01ms !important;
   }
 }
+
+/* ───────────── Reset all demo data (local npm run demo only) ───────────── */
+/* Clearly a button, and clearly the one that destroys things: outlined in red, filled on hover. */
+.reset-open {
+  border-color: var(--danger);
+  background: transparent;
+  color: var(--danger-ink);
+}
+.reset-open:hover:not(:disabled) {
+  border-color: var(--danger);
+  background: var(--danger-soft);
+  color: var(--danger-ink);
+}
+.reset-dialog {
+  width: min(520px, calc(100vw - 32px));
+  padding: 22px 24px 18px;
+  border: 1px solid var(--line-2);
+  border-radius: 16px;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow-pop);
+}
+.reset-dialog::backdrop {
+  background: color-mix(in srgb, var(--bg) 70%, transparent);
+  backdrop-filter: blur(3px);
+}
+.reset-head {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+  margin-bottom: 18px;
+}
+.reset-icon {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: var(--danger-soft);
+  color: var(--danger-ink);
+}
+.reset-dialog h2 {
+  margin: 0;
+  font: 800 19px/1.25 var(--font-display);
+  letter-spacing: -0.015em;
+}
+.reset-lead {
+  margin: 4px 0 0;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--ink-2);
+}
+.reset-group h3 {
+  margin: 0 0 8px;
+  font: 600 10.5px/1 var(--font-body);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+/* What goes: one short line each, with its own picture, on a faint red ground. */
+.reset-group.gone {
+  padding: 12px 14px 13px;
+  border-radius: 11px;
+  border: 1px solid color-mix(in srgb, var(--danger) 28%, var(--line));
+  background: color-mix(in srgb, var(--danger-soft) 55%, var(--surface));
+}
+.reset-group.gone h3 {
+  color: var(--danger-ink);
+}
+.reset-group.gone ul {
+  display: grid;
+  gap: 6px;
+}
+.reset-group.gone li {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 13.5px;
+  line-height: 1.4;
+  color: var(--ink);
+}
+.reset-group.gone .icon {
+  flex: none;
+  color: var(--danger-ink);
+}
+/* What stays: three small tags on one line. */
+.reset-group.kept {
+  margin-top: 14px;
+}
+.reset-group.kept ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.reset-group.kept li {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--coin-soft);
+  color: var(--coin-ink);
+  font-size: 12px;
+  font-weight: 600;
+}
+.reset-error {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  margin: 14px 0 0;
+  padding: 9px 11px;
+  border-radius: 9px;
+  background: var(--danger-soft);
+  color: var(--danger-ink);
+  font-size: 13px;
+}
+.reset-actions {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.reset-actions .btn {
+  flex: none;
+  white-space: nowrap;
+}
+.reset-working {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding: 14px 0 8px;
+  text-align: center;
+}
+.reset-working h2 {
+  margin-top: 6px;
+}
+.reset-working p {
+  margin: 0;
+  max-width: 380px;
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: var(--ink-2);
+}
+.reset-working .reset-clock {
+  margin-top: 4px;
+  font-size: 13px;
+  color: var(--ink-3);
+}
+.reset-spinner {
+  width: 34px;
+  height: 34px;
+  margin-bottom: 6px;
+  border-radius: 50%;
+  border: 3px solid var(--line-2);
+  border-top-color: var(--coin);
+  border-right-color: var(--cash);
+  animation: spin 0.9s linear infinite;
+}
+@media (max-width: 560px) {
+  .reset-dialog {
+    padding: 20px 18px 16px;
+  }
+  .reset-open {
+    font-size: 0;
+    gap: 0;
+  }
+}

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { DocsLink } from "../../components/DocsLink";
 import type { Partner, PublicConfig } from "../../../../shared/api-v1";
 import { ISSUER_URL, publicApi } from "../../api";
 import { mask, sgd } from "../../format";
@@ -171,7 +172,7 @@ export function Quickstart({ partner, apiKey, config }: { partner: Partner; apiK
             note={
               policy && policy.autoApproveMaxCents >= amountCents
                 ? `${sgd(amountCents)} is within the written policy's ${sgd(policy.autoApproveMaxCents)}, so no officer is needed and the whole flow runs by itself.`
-                : "Above the written policy's limit an officer approves in the console before coins are created."
+                : "Above the written policy's limit an officer approves in the issuer console before coins are created."
             }
           />
         )}
@@ -197,9 +198,9 @@ export function Quickstart({ partner, apiKey, config }: { partner: Partner; apiK
           <p className="hint">Every endpoint, field and error code, generated from the running issuer.</p>
         </div>
         <div className="actions">
-          <a className="btn" href={publicApi.docsUrl} target="_blank" rel="noreferrer">
+          <DocsLink className="btn">
             Open the docs <Icon name="link" size={14} />
-          </a>
+          </DocsLink>
           <a className="btn ghost" href={publicApi.openApiUrl} target="_blank" rel="noreferrer">
             OpenAPI 3.1 JSON
           </a>

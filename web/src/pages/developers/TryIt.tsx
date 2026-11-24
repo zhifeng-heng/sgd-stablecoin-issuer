@@ -3,7 +3,7 @@ import type { Hex } from "../../../../shared/types";
 import type { PublicConfig } from "../../../../shared/api-v1";
 import { ApiFailure, bankApi } from "../../api";
 import { amount, mask, sgd, sgdShort, short, toCents } from "../../format";
-import { Link, trackerHref } from "../../router";
+import { trackerHref, TrackerLink } from "../../router";
 import { setBankSecret, useBankSecrets } from "../../session";
 import { useFlow, useNow } from "../../useFlow";
 import { createWallet, loadBrowserWallets, saveBrowserWallet, signRedemptionPermit, type BrowserWallet } from "../../wallet";
@@ -233,7 +233,7 @@ export function TryIt({ load, config }: { load: PartnerLoad; config: PublicConfi
   const approvalNote = (cents: number | null): string => {
     if (cents === null || !config) return "";
     if (autoMax > 0 && cents <= autoMax) return "No officer: the written policy rule approves this on its own.";
-    if (dualMax > 0 && cents <= dualMax) return "One officer approves this in the console before any coin exists.";
+    if (dualMax > 0 && cents <= dualMax) return "One officer approves this in the issuer console before any coin exists.";
     return "Two different officers must approve this. One cannot do it alone.";
   };
 
@@ -415,9 +415,9 @@ export function TryIt({ load, config }: { load: PartnerLoad; config: PublicConfi
               </div>
               <div className="actions">
                 <StatusPill kind="mint" status={mintFlow.view.status} />
-                <Link className="btn ghost small" href={trackerHref(latestMint!.trackingUrl)}>
-                  Open the full tracker <Icon name="arrow" size={13} />
-                </Link>
+                <TrackerLink className="btn ghost small" to={trackerHref(latestMint!.trackingUrl)}>
+                  Open the full tracker <Icon name="link" size={13} />
+                </TrackerLink>
               </div>
               {mintFlow.view.status === "completed" && (
                 <Happened>

@@ -66,7 +66,7 @@ export const setStaff = (s: StaffSession) => staff.set(s);
 export const clearStaff = () => staff.set(null);
 export const useStaff = () => useSyncExternalStore(staff.subscribe, staff.get);
 
-/* ───────────── Partner (developer portal) ───────────── */
+/* ───────────── Partner (partner portal) ───────────── */
 
 const partnerKey = storedValue<string>("session", "vanda.partner.key.v1", (k) => typeof k === "string" && k.length > 0);
 export const setPartnerKey = (k: string | null) => partnerKey.set(k);
@@ -98,10 +98,38 @@ export type ThemeChoice = "light" | "dark" | "system";
 
 const THEME_PREF = "theme";
 const darkMedia = typeof window !== "undefined" && window.matchMedia ? window.matchMedia("(prefers-color-scheme: dark)") : null;
+const isChoice = (value: unknown): value is ThemeChoice => value === "light" || value === "dark" || value === "system";
+
+/*
+ * The choice is kept in a cookie as well as in this page's storage, because the API reference is
+ * served by the issuer, another origin, and cannot read this page's storage. A cookie ignores the
+ * port, so localhost:5173 and localhost:4000 share it, and whichever of the two changes it, the
+ * other follows. The cookie is the newer of the two, so it wins.
+ */
+const THEME_COOKIE = "vanda_theme";
+
+function readThemeCookie(): ThemeChoice | null {
+  try {
+    const match = document.cookie.match(/(?:^|;\s*)vanda_theme=(light|dark|system)\b/);
+    return match ? (match[1] as ThemeChoice) : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeThemeCookie(choice: ThemeChoice): void {
+  try {
+    document.cookie = `${THEME_COOKIE}=${choice}; Path=/; Max-Age=31536000; SameSite=Lax`;
+  } catch {
+    /* cookies blocked: the choice still holds on this page */
+  }
+}
 
 function savedChoice(): ThemeChoice {
+  const fromCookie = readThemeCookie();
+  if (fromCookie) return fromCookie;
   const saved = readPref(THEME_PREF);
-  return saved === "light" || saved === "dark" || saved === "system" ? saved : "dark";
+  return isChoice(saved) ? saved : "dark";
 }
 
 let themeChoice: ThemeChoice = savedChoice();
@@ -118,12 +146,40 @@ darkMedia?.addEventListener("change", () => {
   if (themeChoice === "system") applyTheme();
 });
 applyTheme();
+// So the API reference matches this page from the first visit, before anyone touches the switch.
+writeThemeCookie(themeChoice);
 
 export function setTheme(choice: ThemeChoice): void {
   themeChoice = choice;
   writePref(THEME_PREF, choice);
+  writeThemeCookie(choice);
   applyTheme();
   themeListeners.forEach((listener) => listener());
+}
+
+// Changed in the API reference while this tab was in the background: take it on when it comes back.
+if (typeof window !== "undefined") {
+  const follow = () => {
+    const fromCookie = readThemeCookie();
+    if (fromCookie && fromCookie !== themeChoice) {
+      themeChoice = fromCookie;
+      writePref(THEME_PREF, fromCookie);
+      applyTheme();
+      themeListeners.forEach((listener) => listener());
+    }
+  };
+  window.addEventListener("focus", follow);
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") follow();
+  });
+}
+
+/**
+ * A link to the API reference that carries the theme, for a hosted copy where the reference sits on
+ * another domain and cannot see the cookie.
+ */
+export function withTheme(url: string, choice: ThemeChoice): string {
+  return `${url}${url.includes("?") ? "&" : "?"}theme=${choice}`;
 }
 
 export function useTheme(): ThemeChoice {
@@ -139,4 +195,22 @@ export function useTheme(): ThemeChoice {
 /** What the viewer is actually looking at right now, whichever way they chose it. */
 export function resolvedTheme(): "light" | "dark" {
   return document.documentElement.dataset.theme === "dark" ? "dark" : "light";
+}
+
+/* ───────────── After a reset ───────────── */
+
+/**
+ * Forgets what this browser kept about the data that a reset just emptied: test wallets and their
+ * bank logins, the guided demo's customer, the partner key and bank secret, and the staff session
+ * (sessions lived in the wiped database). The theme and other preferences stay.
+ */
+export function forgetRunData(): void {
+  const local = ["vanda.demo.identities.v1", "vanda.portal.wallets.v1", "vanda.pref.story.customer"];
+  const session = ["vanda.staff.v1", "vanda.partner.key.v1", "vanda.partner.bank.v1"];
+  try {
+    for (const key of local) localStorage.removeItem(key);
+    for (const key of session) sessionStorage.removeItem(key);
+  } catch {
+    /* storage blocked: there was nothing kept to forget */
+  }
 }

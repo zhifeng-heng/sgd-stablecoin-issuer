@@ -9,11 +9,12 @@
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cg transform='translate(20 20)' fill='%230e9f62'%3E%3Cellipse cy='-9.4' rx='5.4' ry='9.6'/%3E%3Cellipse cy='-9.4' rx='5.4' ry='9.6' transform='rotate(72)'/%3E%3Cellipse cy='-9.4' rx='5.4' ry='9.6' transform='rotate(144)'/%3E%3Cellipse cy='-9.4' rx='5.4' ry='9.6' transform='rotate(216)'/%3E%3Cellipse cy='-9.4' rx='5.4' ry='9.6' transform='rotate(288)'/%3E%3Ccircle r='3.4' fill='%232f6fdb'/%3E%3C/g%3E%3C/svg%3E" />
     <script>
       /* Resolve the theme before the first paint (dark unless chosen otherwise), so nobody sees a flash.
-         Mirrors session.ts: localStorage "vanda.pref.theme" holds a JSON string. */
+         Mirrors session.ts: the shared cookie "vanda_theme" first, then localStorage "vanda.pref.theme". */
       (function () {
         var root = document.documentElement;
         try {
-          var saved = JSON.parse(localStorage.getItem("vanda.pref.theme") || '"dark"');
+          var shared = document.cookie.match(/(?:^|;\s*)vanda_theme=(light|dark|system)\b/);
+          var saved = shared ? shared[1] : JSON.parse(localStorage.getItem("vanda.pref.theme") || '"dark"');
           var dark = saved === "dark" || (saved !== "light" && window.matchMedia("(prefers-color-scheme: dark)").matches);
           root.dataset.theme = dark ? "dark" : "light";
         } catch (e) {

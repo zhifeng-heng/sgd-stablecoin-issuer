@@ -37,9 +37,28 @@ const trimSlash = (url: string) => url.replace(/\/+$/, "");
 
 export const ISSUER_URL: string = trimSlash(env.VITE_ISSUER_URL ?? "http://localhost:4000");
 export const BANK_URL: string = trimSlash(env.VITE_BANK_URL ?? "http://localhost:4100");
-/** Local `npm run demo` only: the showroom works without logins, using the tokens below. */
+/** Local `npm run demo` only: the guided demo works without logins, using the tokens below. */
 export const PRESENTER_MODE: boolean = env.VITE_PRESENTER_MODE === "1";
 export const ADMIN_TOKEN: string = env.VITE_ADMIN_TOKEN ?? "";
+/**
+ * Local `npm run demo` on its own chain only: the control port that empties the whole demo, and this
+ * run's token for it. Empty anywhere else, so the Reset button never appears on a hosted copy.
+ */
+export const RESET_URL: string = trimSlash(env.VITE_RESET_URL ?? "");
+export const RESET_TOKEN: string = env.VITE_RESET_TOKEN ?? "";
+
+/** Asks the running `npm run demo` to empty everything. Resolves once the clean stack is up again. */
+export async function resetDemo(): Promise<void> {
+  if (!RESET_URL) throw new Error("Resetting is only possible on a demo running on this computer.");
+  let response: Response;
+  try {
+    response = await fetch(`${RESET_URL}/reset`, { method: "POST", headers: { "x-reset-token": RESET_TOKEN } });
+  } catch {
+    throw new Error("The demo on this computer is not answering. Is it still running?");
+  }
+  const body = (await response.json().catch(() => ({}))) as { message?: string };
+  if (!response.ok) throw new Error(body.message ?? `The reset failed (HTTP ${response.status}).`);
+}
 
 function readApproverTokens(): Record<string, string> {
   try {

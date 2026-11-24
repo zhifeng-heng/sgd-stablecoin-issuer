@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { AnimatePresence, motion } from "framer-motion";
 import { PRESENTER_MODE } from "../api";
 import { markArrival } from "../arrival";
 import { amount, sgd } from "../format";
@@ -11,10 +12,18 @@ import { ThemeSwitch } from "../components/Nav";
 /** The four doors. They orbit the coin; touching one dives straight through it to that page. */
 const DOORS: { to: string; icon: GlyphName; label: string; blurb: string }[] = [
   { to: "/demo", icon: "spark", label: "Guided demo", blurb: "the whole story, one press at a time" },
-  { to: "/developers", icon: "code", label: "Developer portal", blurb: "your key, your calls" },
-  { to: "/console", icon: "keys", label: "Officer console", blurb: "approve, freeze, pause" },
-  { to: "/showroom", icon: "scale", label: "Control room", blurb: "bank, books and chain, live" },
+  { to: "/developers", icon: "code", label: "Partner portal", blurb: "your key, your calls" },
+  { to: "/console", icon: "keys", label: "Issuer console", blurb: "the books live, approvals, controls" },
 ];
+
+/**
+ * Which way the scene is playing. Issuing: a dollar comes in from the left and a coin leaves to the
+ * right. Redeeming is the same promise backwards: a coin comes home from the right, is destroyed on
+ * the face of the coin, and a dollar leaves to the left.
+ */
+type Mode = "issue" | "redeem";
+/** How long each direction plays before the scene turns round on its own. */
+const PHASE_SECONDS = 10;
 
 /* ────────────────────────────────────────────────────────────────── the engine
    A coin struck from light, on a plain 2D canvas with no libraries.
@@ -26,6 +35,9 @@ const DOORS: { to: string; icon: GlyphName; label: string; blurb: string }[] = [
    - Cash arrives as blue sparks spiralling in from the left. Each one that lands on the heart sends
      a ripple across the face and releases exactly one green spark to the right. One in, one out:
      the product's whole promise, drawn as the animation itself.
+   - Every few seconds the scene turns round and plays a redemption: a green coin comes home from
+     the right, breaks up into motes on the face (destroyed), and one blue spark of cash leaves to
+     the left. Each spark carries its own nature, so the two flows can cross while the scene turns.
    - "Enter" turns the coin square to the camera and flies through the heart.                      */
 
 const TAU = Math.PI * 2;
@@ -115,7 +127,10 @@ function buildCoin(): Pt[] {
 
 /** A spark of cash coming in, or a coin going out. Lives in the world, not on the coin. */
 interface Spark {
+  /** Leaving the coin (true) or arriving at it (false). */
   out: boolean;
+  /** Cash (blue, the left side) or a coin (green, the right side). */
+  cash: boolean;
   t: number;
   dur: number;
   a0: number;
@@ -237,6 +252,16 @@ export function LandingPage() {
   const timers = useRef<number[]>([]);
   const [leaving, setLeaving] = useState(false);
   const [flash, setFlash] = useState(false);
+  const [mode, setMode] = useState<Mode>("issue");
+  /** The engine reads the direction from here every frame; the state above is for the words. */
+  const modeRef = useRef<Mode>("issue");
+  /** Once someone picks a direction, the scene stops turning on its own until this moment. */
+  const holdRef = useRef(0);
+  const pick = (next: Mode) => {
+    modeRef.current = next;
+    holdRef.current = performance.now() + 30_000;
+    setMode(next);
+  };
   const { config } = usePublicConfig();
   const coinName = config?.brand.coinName ?? "Vanda";
   const symbol = config?.token.symbol ?? "VSGD";
@@ -277,7 +302,9 @@ export function LandingPage() {
     const coinCount = pts.length;
     const prev = new Float32Array((coinCount + 460) * 2);
     const sparks: Spark[] = [];
-    const ripples: number[] = [];
+    const ripples: { age: number; cash: boolean }[] = [];
+    /** What is left of a coin that came home: a puff of motes, in screen pixels. */
+    const motes: { x: number; y: number; vx: number; vy: number; age: number }[] = [];
     const dust = Array.from({ length: 90 }, () => ({
       x: Math.random(),
       y: Math.random(),
@@ -288,7 +315,7 @@ export function LandingPage() {
       ph: Math.random() * TAU,
     }));
 
-    const st = { diving: false, diveT: 0, t: 0, last: performance.now(), cam: REST_CAM, mx: 0, my: 0, tmx: 0, tmy: 0, heart: 0, next: 0.6 };
+    const st = { diving: false, diveT: 0, t: 0, last: performance.now(), cam: REST_CAM, mx: 0, my: 0, tmx: 0, tmy: 0, heart: 0, next: 0.6, mode: modeRef.current, phase: 0 };
 
     diveRef.current = () => {
       if (st.diving) return;
@@ -301,14 +328,44 @@ export function LandingPage() {
     };
 
     let w = 0, h = 0, dpr = 1;
-    const resize = () => {
+    const stage = canvas.parentElement as HTMLElement;
+    const headEl = stage.querySelector<HTMLElement>(".lhead");
+    const footEl = stage.querySelector<HTMLElement>(".lbottom");
+    /** Where the coin sits and how big it is, in pixels. Worked out by fit(), used by every frame. */
+    const geo = { cx: 0, cy: 0, SC: 1 };
+    /**
+     * Fits the coin into the room the page really has: the band between the words above it and the
+     * button below it, whatever the window's shape. The band is measured, not assumed, so a wide
+     * short laptop window, a tall phone and a big monitor each get the largest coin that touches
+     * nothing. offsetTop/offsetHeight are used because they ignore the entry animations' transforms.
+     */
+    const fit = () => {
       dpr = Math.min(window.devicePixelRatio || 1, 2);
       w = canvas.clientWidth;
       h = canvas.clientHeight;
       canvas.width = Math.round(w * dpr);
       canvas.height = Math.round(h * dpr);
+      const head = headEl ? headEl.offsetTop + headEl.offsetHeight : h * 0.3;
+      const foot = footEl ? footEl.offsetTop : h * 0.8;
+      const top = head + 62; // a breath, the issue/redeem switch, another breath
+      const band = Math.max(120, foot - 16 - top);
+      // 1.05: the near edge of a tilted coin is drawn a little larger than its radius.
+      const r = Math.max(56, Math.min(band / 2 / 1.05, w * 0.3, h * 0.25));
+      geo.cx = w / 2;
+      geo.cy = top + band / 2;
+      geo.SC = r / (PERSP / REST_CAM);
+      // The words on the stage place themselves against the coin (landing.css), so they are told
+      // where it really is.
+      stage.style.setProperty("--coin-cy", `${geo.cy.toFixed(1)}px`);
+      stage.style.setProperty("--coin-r", `${r.toFixed(1)}px`);
     };
+    const resize = fit;
     resize();
+    // The band moves when the words wrap differently or the web font arrives, not only on resize.
+    const watcher = new ResizeObserver(fit);
+    if (headEl) watcher.observe(headEl);
+    if (footEl) watcher.observe(footEl);
+    void document.fonts?.ready.then(fit);
     const onMouse = (e: MouseEvent) => {
       st.tmx = e.clientX / Math.max(w, 1) - 0.5;
       st.tmy = e.clientY / Math.max(h, 1) - 0.5;
@@ -316,11 +373,13 @@ export function LandingPage() {
     window.addEventListener("resize", resize);
     window.addEventListener("mousemove", onMouse);
 
-    const launch = (out: boolean) => {
-      // Cash comes from the left, coins leave to the right: the same direction the issuance line reads.
-      const centre = out ? 0 : Math.PI;
+    const launch = (out: boolean, cash: boolean) => {
+      // Cash belongs to the left and coins to the right, whichever way they are travelling: the same
+      // sides the issuance line uses.
+      const centre = cash ? Math.PI : 0;
       sparks.push({
         out,
+        cash,
         t: 0,
         dur: 2.5 + Math.random() * 1.1,
         a0: centre + (Math.random() - 0.5) * 1.5,
@@ -341,6 +400,20 @@ export function LandingPage() {
       st.my += (st.tmy - st.my) * Math.min(1, dt * 3);
       st.heart = Math.max(0, st.heart - dt * 1.8);
 
+      // The turn: on its own every few seconds, or at once when someone picks a direction.
+      if (!reduced && !st.diving && now > holdRef.current) {
+        st.phase += dt;
+        if (st.phase > PHASE_SECONDS) {
+          modeRef.current = st.mode === "issue" ? "redeem" : "issue";
+          setMode(modeRef.current);
+        }
+      }
+      if (modeRef.current !== st.mode) {
+        st.mode = modeRef.current;
+        st.phase = 0;
+        st.next = 1.1; // a breath with nothing new setting off, so the two flows barely overlap
+      }
+
       let settle = 1; // 1 while floating, 0 once square to the camera for the dive
       if (st.diving) {
         st.diveT += dt;
@@ -357,7 +430,7 @@ export function LandingPage() {
       ctx.fillStyle = pal.bg;
       ctx.fillRect(0, 0, w, h);
 
-      const cx = w / 2, cy = h * 0.555, SC = Math.min(w * 0.42, h * 0.285);
+      const { cx, cy, SC } = geo;
 
       const halo = ctx.createRadialGradient(cx, cy, 0, cx, cy, SC * 2.1);
       halo.addColorStop(0, pal.halo[0]);
@@ -436,16 +509,16 @@ export function LandingPage() {
         prev[i * 2 + 1] = py;
       }
 
-      // Ripples across the face, one for every dollar that lands.
+      // Ripples across the face: green for a coin being made, blue for cash being let go.
       for (let i = ripples.length - 1; i >= 0; i--) {
-        ripples[i] += dt * 0.9;
-        const age = ripples[i];
+        ripples[i].age += dt * 0.9;
+        const age = ripples[i].age;
         if (age >= 1 || st.diving) {
           ripples.splice(i, 1);
           continue;
         }
         const radius = 0.13 + age * 0.8;
-        ctx.strokeStyle = `rgba(${pal.coin.join(",")},${(0.5 * (1 - age) * Math.max(0, facing)).toFixed(3)})`;
+        ctx.strokeStyle = `rgba(${(ripples[i].cash ? pal.cash : pal.coin).join(",")},${(0.5 * (1 - age) * Math.max(0, facing)).toFixed(3)})`;
         ctx.lineWidth = 1.4;
         ctx.beginPath();
         for (let seg = 0; seg <= 64; seg++) {
@@ -458,11 +531,27 @@ export function LandingPage() {
         ctx.stroke();
       }
 
-      // One in, one out.
+      // A coin that came home, destroyed: its motes scatter from the heart and go out.
+      for (let i = motes.length - 1; i >= 0; i--) {
+        const m = motes[i];
+        m.age += dt * 1.5;
+        if (m.age >= 1 || st.diving) {
+          motes.splice(i, 1);
+          continue;
+        }
+        m.x += m.vx * dt;
+        m.y += m.vy * dt;
+        ctx.fillStyle = `rgba(${pal.coin.join(",")},${(0.9 * (1 - m.age)).toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(m.x, m.y, 2.2 * (1 - m.age * 0.6), 0, TAU);
+        ctx.fill();
+      }
+
+      // One in, one out. Issuing sends cash in; redeeming sends a coin home.
       if (!st.diving && !reduced) {
         st.next -= dt;
         if (st.next <= 0 && sparks.length < 26) {
-          launch(false);
+          launch(false, st.mode === "issue");
           st.next = 0.28 + Math.random() * 0.5;
         }
       }
@@ -471,14 +560,28 @@ export function LandingPage() {
         sp.t += dt / sp.dur;
         if (sp.t >= 1) {
           if (!sp.out && !st.diving) {
-            ripples.push(0);
             st.heart = 1;
-            launch(true);
+            if (sp.cash) {
+              // A dollar landed: a coin is made and leaves.
+              ripples.push({ age: 0, cash: false });
+              launch(true, false);
+            } else {
+              // A coin came home: it is destroyed here, and its dollar is let go.
+              const [hx, hy, hs] = project(0, 0, -(T + 0.06), true);
+              if (hs !== 0) {
+                for (let n = 0; n < 14; n++) {
+                  const a = Math.random() * TAU, v = 40 + Math.random() * 90;
+                  motes.push({ x: hx, y: hy, vx: Math.cos(a) * v, vy: Math.sin(a) * v, age: 0 });
+                }
+              }
+              ripples.push({ age: 0, cash: true });
+              launch(true, true);
+            }
           }
           sparks.splice(i, 1);
           continue;
         }
-        // Eased 0→1. Cash falls inward and lands; a coin starts at the heart and leaves.
+        // Eased 0→1. An arrival falls inward and lands; a departure starts at the heart and leaves.
         const e = sp.t * sp.t * (3 - 2 * sp.t);
         const along = sp.out ? e : 1 - e;
         const radius = sp.r * Math.pow(along, 1.2);
@@ -486,7 +589,7 @@ export function LandingPage() {
         const [px, py, s] = project(radius * Math.cos(angle), sp.y * along * along, radius * Math.sin(angle) * 0.9, false);
         if (s === 0) continue;
         const fade = sp.out ? Math.min(1, sp.t * 6) * (1 - e * e) : Math.min(1, sp.t * 5);
-        const c = sp.out ? pal.coin : pal.cash;
+        const c = sp.cash ? pal.cash : pal.coin;
         sp.trail.push(px, py);
         if (sp.trail.length > 28) sp.trail.splice(0, 2);
         for (let k = 2; k < sp.trail.length; k += 2) {
@@ -514,8 +617,9 @@ export function LandingPage() {
         const a = st.t * (reduced ? 0.04 : 0.12) + (i * TAU) / DOORS.length + 0.6;
         // A wide, shallow, tilted ring: wide so a door passes beside the coin rather than over it,
         // shallow so its size barely changes, tilted so the near side dips under the emblem.
-        // The ring is as wide as the screen allows, so a door never slides off the edge of a phone.
-        const reach = Math.max(1.15, Math.min(2.5, (w * 0.5 - 92) / (0.7 * SC)));
+        // The ring is no wider than the screen allows, so a door never slides off the edge of a phone,
+        // and no wider than 2 coin-widths, which leaves room outside it for the two labels (landing.css).
+        const reach = Math.max(0.95, Math.min(2.0, (w * 0.5 - 92) / (0.7 * SC)));
         const [px, py, s] = project(Math.cos(a) * reach, 0.62 * Math.sin(a), Math.sin(a) * 0.85, false);
         if (s === 0 || st.diving) {
           el.style.opacity = "0";
@@ -537,6 +641,7 @@ export function LandingPage() {
 
     return () => {
       cancelAnimationFrame(raf);
+      watcher.disconnect();
       window.removeEventListener("resize", resize);
       window.removeEventListener("mousemove", onMouse);
     };
@@ -573,19 +678,64 @@ export function LandingPage() {
       ))}
 
       <span className="lside lside-in" aria-hidden="true">
-        <b>S$</b>
-        cash in
+        <span className="lside-text">
+          <b>S$</b>
+          {mode === "issue" ? "cash in" : "cash out"}
+        </span>
+        <span className={`lflow${mode === "redeem" ? " rev" : ""}`}>
+          <i />
+          <i />
+          <i />
+        </span>
       </span>
       <span className="lside lside-out" aria-hidden="true">
-        <b>{symbol}</b>
-        coins out
+        <span className={`lflow${mode === "redeem" ? " rev" : ""}`}>
+          <i />
+          <i />
+          <i />
+        </span>
+        <span className="lside-text">
+          <b>{symbol}</b>
+          {mode === "issue" ? "coins out" : "coins in"}
+        </span>
       </span>
+
+      <div className="lmode" role="group" aria-label="Which way the scene is playing">
+        <button type="button" aria-pressed={mode === "issue"} onClick={() => pick("issue")}>
+          <b>Issue</b>
+          S$ <Icon name="arrow" size={12} /> {symbol}
+        </button>
+        <button type="button" aria-pressed={mode === "redeem"} onClick={() => pick("redeem")}>
+          <b>Redeem</b>
+          {symbol} <Icon name="arrow" size={12} /> S$
+        </button>
+      </div>
 
       <div className="lhero">
         <div className="lhead">
           <p className="lkicker">A Singapore dollar · on chain</p>
-          <h1 className="ltitle">
-            One dollar in. <span>One coin out.</span>
+          <h1 className="ltitle" aria-label="One dollar in, one coin out. One coin in, one dollar out.">
+            <AnimatePresence mode="wait" initial={false}>
+              <motion.span
+                key={mode}
+                className="ltitle-line"
+                aria-hidden="true"
+                initial={{ opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -12 }}
+                transition={{ duration: 0.32, ease: "easeOut" }}
+              >
+                {mode === "issue" ? (
+                  <>
+                    One dollar in. <span className="lgrad">One coin out.</span>
+                  </>
+                ) : (
+                  <>
+                    One coin in. <span className="lgrad cash">One dollar out.</span>
+                  </>
+                )}
+              </motion.span>
+            </AnimatePresence>
           </h1>
           <p className="lsub">
             {coinName} is a working stablecoin issuer you can run end to end. Real bank transfers, real sanctions

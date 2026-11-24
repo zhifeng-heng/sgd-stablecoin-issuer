@@ -7,6 +7,7 @@
   "scripts": {
     "setup": "node scripts/setup.mjs",
     "demo": "node scripts/dev.mjs",
+    "reset": "node scripts/reset.mjs",
     "rehearse": "node scripts/dev.mjs --rehearse",
     "e2e": "node scripts/e2e.mjs",
     "test": "npm --prefix contracts test",

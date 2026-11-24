@@ -6,7 +6,6 @@ import { errorText } from "../../api";
 import { mask, sgdShort, short, stamp, toCents } from "../../format";
 import { Link } from "../../router";
 import type { Demo } from "../../useDemo";
-import { Controls } from "../../components/Controls";
 import { Icon } from "../../components/Glyphs";
 import { Alert, CodeBlock, CopyButton, CopyField, Pill, useAction, WalletPill } from "../../components/ui";
 
@@ -83,7 +82,7 @@ export function invitationText(v: InvitationValues): string {
     ...(rotated ? ["This email replaces your earlier API key, which no longer works."] : []),
     "",
     `Start here: ${origin}/start`,
-    `Developer portal: ${origin}/developers`,
+    `Partner portal: ${origin}/developers`,
     "",
     `Your API key: ${v.apiKey}`,
     `Your test bank account id: ${v.bankAccountId}`,
@@ -93,7 +92,7 @@ export function invitationText(v: InvitationValues): string {
     "",
     "Three steps:",
     "1. Keep this email: it holds your portal link, API key and test bank login.",
-    "2. Open the developer portal and press the five buttons in Try it. No coding needed.",
+    "2. Open the partner portal and press the five buttons in Try it. No coding needed.",
     "3. Watch it live: the tracker shows each step as it happens.",
     "",
     limit,
@@ -164,7 +163,7 @@ function Credentials({ creds, config, onDone }: { creds: PartnerCredentials; con
       />
       <CodeBlock title="For engineers: the same values as environment variables" code={env} display={envShown} />
       <p className="hint">
-        The partner pastes the API key into the <Link href="/developers">developer portal</Link> and presses the five
+        The partner pastes the API key into the <Link href="/developers">partner portal</Link> and presses the five
         buttons in Try it.
       </p>
     </ShownOnce>
@@ -369,7 +368,8 @@ function RotatedKey({ partner, apiKey, config, onDone }: { partner: Partner; api
   );
 }
 
-function Partners({ demo }: { demo: Demo }) {
+/** Add partners, see them, rotate their keys. A tab of the console, admins only. */
+export function Partners({ demo }: { demo: Demo }) {
   const [partners, setPartners] = useState<Partner[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [creds, setCreds] = useState<PartnerCredentials | null>(null);
@@ -406,7 +406,8 @@ function Partners({ demo }: { demo: Demo }) {
 
 /* ───────────── Keys ───────────── */
 
-function Keys({ demo }: { demo: Demo }) {
+/** The issuer's signing keys and their gas. A tab of the console, admins only. */
+export function Keys({ demo }: { demo: Demo }) {
   const state = demo.state!;
   const { chain } = state.config;
   const keys = state.keys ?? [];
@@ -454,54 +455,5 @@ function Keys({ demo }: { demo: Demo }) {
         </div>
       )}
     </div>
-  );
-}
-
-/* ───────────── Admin section ───────────── */
-
-type Tab = "partners" | "controls" | "keys";
-
-export function Admin({ demo }: { demo: Demo }) {
-  const [tab, setTab] = useState<Tab>("partners");
-  const act = useAction();
-  const low = (demo.state!.keys ?? []).filter((k) => k.low);
-  const tabs: [Tab, string][] = [
-    ["partners", "Partners"],
-    ["controls", "Controls"],
-    ["keys", low.length ? `Keys (${low.length} low)` : "Keys"],
-  ];
-
-  return (
-    <section className="panel admin" aria-labelledby="admin-title">
-      <header className="section-head row">
-        <div>
-          <h2 id="admin-title">Administration</h2>
-          <p>Partners, the coin's emergency controls, and the health of the issuer's signing keys.</p>
-        </div>
-        <div className="tabs" role="tablist" aria-label="Administration">
-          {tabs.map(([key, label]) => (
-            <button key={key} role="tab" aria-selected={tab === key} className={tab === key ? "on" : ""} onClick={() => setTab(key)}>
-              {label}
-            </button>
-          ))}
-        </div>
-      </header>
-      {low.length > 0 && tab !== "keys" && (
-        <p className="alert wait" role="status">
-          <Icon name="clock" size={16} />
-          <span>
-            {low.length} signing {low.length === 1 ? "key is" : "keys are"} low on gas: {low.map((k) => ROLE_WORD[k.role]).join(", ")}.
-          </span>
-        </p>
-      )}
-      {tab === "partners" && <Partners demo={demo} />}
-      {tab === "controls" && (
-        <>
-          {act.error && <Alert text={act.error} onClose={act.clear} />}
-          <Controls demo={demo} act={act} />
-        </>
-      )}
-      {tab === "keys" && <Keys demo={demo} />}
-    </section>
   );
 }

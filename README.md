@@ -28,7 +28,7 @@ A partner, meaning a business that is the issuer's customer, gets an API key. Wi
    - the cash is paid back to the partner's bank account.
 6. **Get signed webhooks** at each milestone, and see its own request log.
 
-Officers approve in a console with their own logins, including from a phone. Admins create partners and hold the emergency controls.
+Officers approve in the issuer console with their own logins, including from a phone. Admins create partners and hold the emergency controls.
 
 ## Run it on your laptop
 
@@ -45,14 +45,13 @@ Then open:
 |---|---|---|
 | Front page | http://localhost:5173/ | Everyone. What this is, and the doors into it |
 | Guided demo | http://localhost:5173/demo | Pitches and first looks. The whole story, one press at a time: onboard, pay in, approve, mint, cash out, then try to cheat. No login needed locally |
-| Control room | http://localhost:5173/showroom | The bank, the books and the blockchain side by side, with every control on one screen |
 | Start here | http://localhost:5173/start | Invited partners. The three steps to try it, in plain words |
-| Officer console | http://localhost:5173/console | Approvals, partner admin, emergency controls, gas levels |
-| Developer portal | http://localhost:5173/developers | Partners: quickstart with their own values, "Try it" buttons, webhooks, request log |
+| Issuer console | http://localhost:5173/console | The issuer's back office: the books live (cash against coins, the issuance line, blocks, the ledger), the approval queue, partners, emergency controls and gas levels. The overview needs no login locally |
+| Partner portal | http://localhost:5173/developers | Partners, with their API key: "Try it" buttons for anyone, and for their engineers a quickstart with their own values, webhooks and the request log |
 | Flow tracker | http://localhost:5173/flows/… | One mint or redemption, live. The link comes back from the API |
 | API reference | http://localhost:4000/v1/docs | Every endpoint, with examples |
 
-Create a partner from the console's admin page, or:
+Create a partner from the issuer console's Partners tab, or:
 
 ```bash
 npm run partner:create -- --name "Kallang Trading Pte Ltd" --country SG
@@ -64,6 +63,7 @@ The API key and the partner's sandbox bank login are printed once.
 |---|---|
 | `npm test` | Contract tests (25) |
 | `npm run e2e` | End-to-end checks against the running stack: 225 locally |
+| `npm run reset` | Empties the running demo and starts it from zero, without stopping it: every customer, payment and coin goes, logins stay. The **Reset data** button in the web app's top bar does the same |
 | `npm run rehearse` | Runs the stack the way it will run on Base Sepolia (different chain id, 200 ms blocks, 2 confirmations, separate keys) on your laptop |
 | `npm run keys:new` | Makes six fresh signing keys for Base Sepolia and prints the addresses to fund |
 | `npm run deploy:testnet` | Deploys the contract to Base Sepolia, and publishes its source on the explorer if an API key is set |
@@ -84,7 +84,7 @@ The API key and the partner's sandbox bank login are printed once.
 Three things only you can do, because they need accounts or a person:
 - **Rent the server and set up the three web addresses.**
 - **Open a free RPC account** (Alchemy, QuickNode or similar).
-- **Fund the six signing keys with test ETH from faucets.** Faucets require a person. The keys need topping up from time to time; the console shows when they run low.
+- **Fund the six signing keys with test ETH from faucets.** Faucets require a person. The keys need topping up from time to time; the issuer console shows when they run low.
 
 ## Running a partner trial
 
@@ -93,17 +93,17 @@ Two written guides go with this build:
 - [How Vanda Mint Control works](https://claude.ai/artifact/9QUfarZ27P7U6NMfdxiwkV): for your team. It includes a 30-second explanation, a step-by-step trial playbook and a pre-session checklist.
 
 In short:
-1. **You invite.** An admin creates the partner in the console and presses *Copy invitation*. That gives a ready-to-send email with the links, API key, test bank login and three steps.
-2. **They try it alone.** The partner opens the start page, pastes the key into the developer portal, and presses the five *Try it* buttons. Up to S$1,000 completes in seconds with nobody from your side.
-3. **You approve live.** For larger amounts, agree a time. Your officers approve from the console (phones work) while the partner watches their tracker move.
-4. **You end it.** Rotate the partner's key in the console when the trial is over. The old key stops working at once.
+1. **You invite.** An admin creates the partner in the issuer console and presses *Copy invitation*. That gives a ready-to-send email with the links, API key, test bank login and three steps.
+2. **They try it alone.** The partner opens the start page, pastes the key into the partner portal, and presses the five *Try it* buttons. Up to S$1,000 completes in seconds with nobody from your side.
+3. **You approve live.** For larger amounts, agree a time. Your officers approve from the issuer console (phones work) while the partner watches their tracker move.
+4. **You end it.** Rotate the partner's key in the issuer console when the trial is over. The old key stops working at once.
 
 Until the sandbox is hosted, run a guided session on your laptop instead: `npm run demo`, then the same steps on screen.
 
 ## A five-minute partner demo
 
-1. In the console, create a partner and press *Copy invitation*.
-2. On the developer portal's *Try it* tab, register a wallet and ask for S$50,000 of coins.
+1. In the issuer console, create a partner and press *Copy invitation*.
+2. On the partner portal's *Try it* tab, register a wallet and ask for S$50,000 of coins.
 3. Open the tracking link on the projector. It waits for funds, showing the deposit details.
 4. The partner sends the transfer. The cash arrives, the checks pass, and the line stops at *Officers approve*, with a timer running.
 5. Approve from two phones, one per officer. The tracker moves on: proof of cash, then the coins are created, then delivered.
@@ -133,7 +133,7 @@ Every step is executed by running software. There are no mocks, canned responses
 ## How it is built
 
 ```
-web/               React + Vite + Framer Motion + viem. Showroom, console, developer portal, flow tracker.
+web/               React + Vite + Framer Motion + viem. Front page, guided demo, issuer console, partner portal, flow tracker.
 services/issuer/   Fastify + Postgres + viem. Partner API (/v1), staff API (/api), screening, ledger,
                    approvals, minting, redemption, reconciliation, webhooks, live event streams.
 services/bank/     Sandbox reserve bank: accounts, virtual accounts, transfers, signed notices.
@@ -161,7 +161,7 @@ The contract refuses to create coins beyond the last proof of cash, or when that
 | 1 | Name **Vanda**, ticker **VSGD** | National orchid; a hybrid, as the coin is. No trademark search done | `config/token.json` |
 | 2 | **Base Sepolia** as the public test chain | Ethereum-compatible, so no code changes; XSGD is live on Base mainnet; fast blocks; good explorer | `CHAIN_ID`, `RPC_URL` and keys in `deploy/.env` |
 | 3 | Partner = the business customer itself (Circle Mint model) | Simplest model that matches how institutional issuance works | Partners onboarding their own end users would be a later phase |
-| 4 | Partners are created by an admin; no self sign-up | Every mint and burn costs the issuer test gas, so access is by invitation | Console admin page |
+| 4 | Partners are created by an admin; no self sign-up | Every mint and burn costs the issuer test gas, so access is by invitation | Issuer console, Partners tab |
 | 5 | Approval policy: automatic up to S$1,000; one officer up to S$10,000; two above | Partners can test small amounts when no officer is online; large ones always need people | `AUTO_APPROVE_MAX_CENTS`, `DUAL_APPROVAL_THRESHOLD_CENTS` |
 | 6 | Redemptions above S$10,000 need a treasury officer; the coins are held while waiting | Cash leaving the trust account deserves a person. Holding the coins first stops the partner's signature expiring in the meantime | `REDEMPTION_APPROVAL_THRESHOLD_CENTS` |
 | 7 | Sandbox caps: S$1,000,000 outstanding and 50 flows a day per partner; S$1,000,000 a day of test money per bank account | Stops one partner draining the test gas | `SANDBOX_*` settings |

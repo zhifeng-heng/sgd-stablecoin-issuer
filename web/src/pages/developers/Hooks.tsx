@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 import type { WebhookEndpoint } from "../../../../shared/api-v1";
 import { clock, mask, stamp } from "../../format";
-import { Link, trackerHref } from "../../router";
+import { trackerHref, TrackerLink } from "../../router";
 import { Icon } from "../../components/Glyphs";
 import { Alert, CodeBlock, CopyField, useAction } from "../../components/ui";
 import { DeliveryResult, HttpPill } from "../tracker/Panels";
@@ -264,9 +264,9 @@ export function Requests({ load }: { load: PartnerLoad }) {
                       <div>
                         <dt>Flow</dt>
                         <dd>
-                          <Link href={tracker} className="inline-link">
-                            Open its tracker <Icon name="arrow" size={13} />
-                          </Link>
+                          <TrackerLink to={tracker} className="inline-link">
+                            Open its tracker <Icon name="link" size={13} />
+                          </TrackerLink>
                         </dd>
                       </div>
                     )}

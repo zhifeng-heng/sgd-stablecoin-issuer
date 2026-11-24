@@ -129,7 +129,7 @@ function Approvals({ demo, act, item }: { demo: Demo; act: Action; item: Approva
       {verdict && <p className={`hint tone-${verdict.tone}`}>{verdict.note}</p>}
       {!presenter && !verdict?.canApprove && (
         <p className="fine">
-          The other officer signs in at the <Link href="/console">console</Link>, on their own device if you like. This page follows along.
+          The other officer signs in at the <Link href="/console">issuer console</Link>, on their own device if you like. This page follows along.
         </p>
       )}
     </>
@@ -548,15 +548,10 @@ function Story({ demo }: { demo: Demo }) {
               <b>Do it with an API key</b>
               <small>the same flow, as a partner's own system would run it</small>
             </Link>
-            <Link className="story-door" href="/showroom">
-              <Icon name="scale" size={18} />
-              <b>Open the control room</b>
-              <small>the bank, the books and the blockchain, side by side</small>
-            </Link>
             <Link className="story-door" href="/console">
               <Icon name="keys" size={18} />
-              <b>Sit in the officer's chair</b>
-              <small>approvals, partners and the emergency controls</small>
+              <b>Open the issuer console</b>
+              <small>the issuer's books live, the approval queue, partners and the emergency controls</small>
             </Link>
           </div>
           <div className="story-actions">
@@ -631,7 +626,7 @@ function StoryPage({ auth }: { auth: Auth }) {
 
 /**
  * The guided demo: the whole story, one press at a time. Locally (presenter mode) it needs no login
- * and one person plays every officer. Anywhere else it needs a staff login, like the control room.
+ * and one person plays every officer. Anywhere else it needs a staff login, like the console.
  */
 export function DemoPage() {
   const staff = useStaff();

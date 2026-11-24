@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { ApiFailure, errorText, partnerApi, publicApi } from "../api";
+import { DocsLink } from "../components/DocsLink";
+import { ApiFailure, errorText, partnerApi } from "../api";
 import { mask } from "../format";
 import { Link, navigate, useLocation } from "../router";
 import { setPartnerKey, usePartnerKey } from "../session";
@@ -137,14 +138,14 @@ function Portal({ apiKey }: { apiKey: string }) {
               <Icon name="logout" size={14} />
               Forget this key
             </button>
-            <a className="btn ghost small" href={publicApi.docsUrl} target="_blank" rel="noreferrer">
+            <DocsLink className="btn ghost small">
               API docs <Icon name="link" size={13} />
-            </a>
+            </DocsLink>
           </div>
         </aside>
       </div>
 
-      <div className="tabs wide" role="tablist" aria-label="Developer portal">
+      <div className="tabs wide" role="tablist" aria-label="Partner portal">
         {TABS.map(([key, label]) => (
           <button key={key} role="tab" aria-selected={tab === key} className={tab === key ? "on" : ""} onClick={() => setTab(key)}>
             {label}
@@ -165,22 +166,22 @@ export function DevelopersPage() {
   const apiKey = usePartnerKey();
   const { config } = usePublicConfig();
   useEffect(() => {
-    document.title = "Developer portal";
+    document.title = "Partner portal";
   }, []);
 
   return (
     <div className="app">
       <Nav />
       <header className="page-head">
-        <h1>Developer portal</h1>
+        <h1>Partner portal</h1>
         <p className="lead">
           Try the {config?.brand.coinName ?? "Vanda"} Singapore-dollar coin: turn test dollars into coins and back, and
           watch every step live.
         </p>
         <div className="page-links">
-          <a href={publicApi.docsUrl} target="_blank" rel="noreferrer">
+          <DocsLink>
             API reference <Icon name="link" size={13} />
-          </a>
+          </DocsLink>
           <p className="fine">
             For engineers: a REST API with idempotent writes, signed webhooks and a live tracker for every flow.
             {config && (

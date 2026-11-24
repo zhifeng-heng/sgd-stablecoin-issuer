@@ -60,3 +60,17 @@ export function trackerHref(trackingUrl: string): string {
   const p = trackerParams(trackingUrl);
   return p ? `/flows/${encodeURIComponent(p.id)}?t=${encodeURIComponent(p.t)}` : trackingUrl;
 }
+
+/**
+ * A link to the flow tracker. It always opens in its own browser tab: every page that offers one is a
+ * page you are in the middle of (a demo, an approval queue, a walkthrough), and the tracker is
+ * something to watch beside it, not instead of it. `to` is an in-app path from trackerHref().
+ */
+export function TrackerLink({ to, children, ...rest }: Omit<AnchorHTMLAttributes<HTMLAnchorElement>, "href" | "target" | "rel"> & { to: string }) {
+  return (
+    <a href={to} target="_blank" rel="noopener" {...rest}>
+      {children}
+      <span className="sr-only"> (opens in a new tab)</span>
+    </a>
+  );
+}

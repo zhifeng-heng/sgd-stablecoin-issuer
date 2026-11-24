@@ -9,7 +9,7 @@ When you are done you will have three addresses:
 
 | Address | What it is |
 |---|---|
-| `https://vanda-web-production.up.railway.app` | The web app: front page, guided demo (`/demo`), control room (`/showroom`), start page (`/start`), officer console (`/console`), developer portal (`/developers`), flow tracker (`/flows/...`) |
+| `https://vanda-web-production.up.railway.app` | The web app: front page, guided demo (`/demo`), start page (`/start`), issuer console (`/console`), partner portal (`/developers`), flow tracker (`/flows/...`) |
 | `https://vanda-issuer-production.up.railway.app` | The issuer API. Partners use `/v1`; the reference is at `/v1/docs` |
 | `https://vanda-bank-production.up.railway.app` | The sandbox bank's API. Partners fund test accounts and send transfers here |
 
@@ -186,7 +186,7 @@ can be onboarded, and `database` should say `pg`, not `pglite`. Then open the we
 
 ## 7. A partner to hand out
 
-From the console's admin page, or:
+From the issuer console's Partners tab, or:
 
 ```bash
 ISSUER_URL=https://<issuer domain> \
@@ -255,7 +255,7 @@ from the one Railway generated.
   point-in-time recovery. Download one before anything risky.
 - **The sanctions list is re-downloaded after every deploy**, and minting is refused until it
   loads. Deploy when nobody is mid-demo.
-- **Gas.** The six keys spend test ETH. The console's gas panel shows when one is low; top it up
+- **Gas.** The six keys spend test ETH. The issuer console's Keys tab shows when one is low; top it up
   from a faucet.
 - **Usage.** Railway's project usage page shows the running cost. If it climbs well past $20,
   something is restarting in a loop; check `railway logs`.

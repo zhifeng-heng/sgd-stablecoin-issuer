@@ -184,6 +184,14 @@ function Station({
   const elapsed = running ? now - Date.parse(step.startedAt!) : null;
   const took = step.state === "done" || step.state === "failed" ? between(step.startedAt, step.finishedAt) : null;
 
+  // A step that finished at once says when, not "took 0.0 s".
+  const tookWords = took !== null && took >= 100 ? `took ${duration(took)}` : null;
+
+  /*
+   * Seven parts, always in this order and always present (empty when there is nothing to say), so
+   * every station shares the same rows (subgrid, pages.css): titles, who acted, the details and the
+   * time each line up across the whole line however long any one of them is.
+   */
   return (
     <li className={`fl-st is-${step.state}${here ? " here" : ""}`} aria-current={here ? "step" : undefined}>
       <span className="fl-anchor" ref={anchorRef} aria-hidden="true" />
@@ -196,10 +204,11 @@ function Station({
           {step.state === "skipped" && <Icon name="minus" size={12} />}
         </span>
       </div>
-      <div className="fl-body">
-        <Pill tone={tone} word={word} />
-        <h3>{step.title}</h3>
-        {step.actor && <ActorChip actor={step.actor} />}
+      {/* "Done" is already said by the green tick on the node; every other state is worth a word. */}
+      <div className="fl-state">{step.state === "done" ? <span className="sr-only">{word}.</span> : <Pill tone={tone} word={word} />}</div>
+      <h3 className="fl-title">{step.title}</h3>
+      <div className="fl-actor">{step.actor && <ActorChip actor={step.actor} />}</div>
+      <div className="fl-card">
         {step.state === "waiting" && (
           <p className="fl-wait">
             <span>
@@ -232,14 +241,16 @@ function Station({
           </ul>
         )}
         <Refs refs={step.refs} />
-        {step.startedAt && (
-          <p className="fl-time">
-            <time dateTime={step.startedAt}>{clock(step.startedAt)}</time>
-            {took !== null && <> · took {duration(took)}</>}
-            {step.state === "active" && elapsed !== null && <> · {stopwatch(elapsed)}</>}
-          </p>
-        )}
       </div>
+      <p className="fl-time">
+        {step.startedAt && (
+          <>
+            <time dateTime={step.startedAt}>{clock(step.startedAt)}</time>
+            {tookWords && <span>{tookWords}</span>}
+            {step.state === "active" && elapsed !== null && <span>{stopwatch(elapsed)}</span>}
+          </>
+        )}
+      </p>
     </li>
   );
 }

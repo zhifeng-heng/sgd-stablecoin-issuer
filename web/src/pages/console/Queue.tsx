@@ -3,7 +3,7 @@ import type { CheckResult } from "../../../../shared/types";
 import { errorText, publicApi, type ApprovalQueue } from "../../api";
 import { fromMint, fromRedemption, isPolicy, policyReason, verdictFor, type ApprovalItem } from "../../approvals";
 import { amount, clock, plural, sgd, short, stopwatch } from "../../format";
-import { Link, trackerHref, trackerParams } from "../../router";
+import { trackerHref, trackerParams, TrackerLink } from "../../router";
 import type { StaffSession } from "../../session";
 import { useNow } from "../../useFlow";
 import type { Demo } from "../../useDemo";
@@ -154,9 +154,9 @@ function QueueItem({ demo, session, item, now }: { demo: Demo; session: StaffSes
             <Icon name="cross" size={16} />
             Reject
           </button>
-          <Link className="btn ghost" href={trackerHref(item.trackingUrl)}>
-            Open tracker <Icon name="arrow" size={14} />
-          </Link>
+          <TrackerLink className="btn ghost" to={trackerHref(item.trackingUrl)}>
+            Open tracker <Icon name="link" size={14} />
+          </TrackerLink>
         </div>
       )}
     </li>

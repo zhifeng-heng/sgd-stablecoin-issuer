@@ -4,7 +4,7 @@ This guide runs the sandbox on **one small AWS machine**. Terraform sets up the 
 
 | Address (example) | What it is |
 |---|---|
-| `https://sandbox.example.com` | The web app: front page, guided demo (`/demo`), control room (`/showroom`), start page (`/start`), officer console (`/console`), developer portal (`/developers`), flow tracker (`/flows/...`) |
+| `https://sandbox.example.com` | The web app: front page, guided demo (`/demo`), start page (`/start`), issuer console (`/console`), partner portal (`/developers`), flow tracker (`/flows/...`) |
 | `https://api.sandbox.example.com` | The issuer API. Partners use `/v1`; the reference is at `/v1/docs` |
 | `https://bank.sandbox.example.com` | The sandbox bank's API. Partners fund test accounts and send transfers here |
 
@@ -364,7 +364,7 @@ Two kinds, both automatic:
   - Take one now: `npm run aws:host-run -- systemctl start vanda-backup`.
   - Check the last run: `npm run aws:host-run -- systemctl status vanda-backup --no-pager`.
 
-**Keep the books and the chain in step.** A restore brings back the databases as they were, but not the chain: anything minted or redeemed after the backup stays on the chain. Afterwards the console's reconciliation shows the difference. For a sandbox, starting over (below) is often simpler than restoring an old backup.
+**Keep the books and the chain in step.** A restore brings back the databases as they were, but not the chain: anything minted or redeemed after the backup stays on the chain. Afterwards the issuer console's overview shows the difference. For a sandbox, starting over (below) is often simpler than restoring an old backup.
 
 ### Restore from a pg_dump
 

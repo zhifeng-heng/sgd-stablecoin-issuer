@@ -44,7 +44,7 @@ export function createWallet(): { privateKey: Hex; address: Hex } {
   return { privateKey, address: privateKeyToAccount(privateKey).address };
 }
 
-/* ───────────── Test wallets made in the developer portal, per partner ───────────── */
+/* ───────────── Test wallets made in the partner portal, per partner ───────────── */
 
 export interface BrowserWallet {
   address: Hex;

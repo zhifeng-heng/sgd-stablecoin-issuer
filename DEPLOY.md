@@ -6,7 +6,7 @@ This guide puts the whole sandbox on one small rented server, with real HTTPS, o
 
 | Address (example) | What it is |
 |---|---|
-| `https://app.example.com` | The web app: front page, guided demo (`/demo`), control room (`/showroom`), officer console (`/console`), developer portal (`/developers`), flow tracker (`/flows/...`) |
+| `https://app.example.com` | The web app: front page, guided demo (`/demo`), issuer console (`/console`), partner portal (`/developers`), flow tracker (`/flows/...`) |
 | `https://api.example.com` | The issuer API. Partners use `https://api.example.com/v1`; the reference is at `/v1/docs` |
 | `https://bank.example.com` | The sandbox bank's API. Partners fund their test accounts and send transfers here |
 
@@ -135,7 +135,7 @@ Go through the file from top to bottom. Every value marked REQUIRED must be fill
   ```bash
   openssl rand -hex 32
   ```
-- **`STAFF_USERS`**: the people who log in to the console. Keep it on one line, in single quotes. Give each person a password of at least 12 characters. Roles:
+- **`STAFF_USERS`**: the people who log in to the issuer console. Keep it on one line, in single quotes. Give each person a password of at least 12 characters. Roles:
   - `treasury` and `compliance` approve mints;
   - `treasury` also approves redemptions above S$10,000;
   - `admin` creates partners and uses the controls (freeze, pause, allowance).
@@ -193,7 +193,7 @@ Do this when someone leaves, a secret may have leaked, or on a schedule.
 |---|---|---|
 | A staff password | Change it in `STAFF_USERS`, then `docker compose up -d issuer` | New logins need the new password. Existing sessions run until they expire (12 hours). To end every session at once, run the command under this table. |
 | Remove a staff user | Delete the entry from `STAFF_USERS`, then `docker compose up -d issuer` | Their sessions stop working at once. |
-| A partner's API key | `POST /api/partners/<id>/api-keys` with an admin login (or the console) | A new key is returned once; the old one stops working immediately. |
+| A partner's API key | `POST /api/partners/<id>/api-keys` with an admin login (or the issuer console) | A new key is returned once; the old one stops working immediately. |
 | `BANK_API_KEY`, `BANK_WEBHOOK_SECRET` | Change in `.env`, then `docker compose up -d bank issuer` | The two services must restart together. |
 | `TRACKING_SECRET` | Change in `.env`, then `docker compose up -d issuer` | Every tracking link already handed out stops working. |
 | Database passwords | `docker compose exec postgres psql -U postgres -c "ALTER ROLE issuer PASSWORD 'new'"` (same for `bank`), change `.env`, `docker compose up -d` | |
@@ -208,7 +208,7 @@ docker compose exec postgres psql -U postgres -d issuer \
 
 ## 11. Keep the keys topped up with gas
 
-Every mint, redemption, freeze or attestation is a real transaction, paid in test ETH by the key that sends it. The console shows each key's balance and marks it **low** below 0.005 ETH (set `LOW_GAS_WEI` to change that). The minter and the attestor spend the most.
+Every mint, redemption, freeze or attestation is a real transaction, paid in test ETH by the key that sends it. The issuer console shows each key's balance and marks it **low** below 0.005 ETH (set `LOW_GAS_WEI` to change that). The minter and the attestor spend the most.
 
 To top up, send test ETH from a faucet or a wallet to the address shown. Nothing needs restarting. If a key runs dry, the steps that need it wait and retry. A mint that has been approved stays approved, and continues once the key has gas again.
 
