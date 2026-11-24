@@ -3,7 +3,7 @@ import { ApiFailure, errorText, issuerApi, staffAuth, ISSUER_URL } from "../api"
 import { Link, useLocation } from "../router";
 import { clearStaff, setStaff, setTheme, useStaff, useTheme, type ThemeChoice } from "../session";
 import { usePublicConfig } from "../useFlow";
-import { Icon, Orchid } from "./Glyphs";
+import { Icon, Orchid, UiScale } from "./Glyphs";
 import { ResetData } from "./ResetData";
 
 const PAGES: [string, string][] = [
@@ -21,7 +21,7 @@ const THEMES: [ThemeChoice, "sun" | "auto" | "moon", string][] = [
 ];
 
 /** Light, dark, or whatever this computer is set to. The choice is remembered on this device. */
-export function ThemeSwitch() {
+export function ThemeSwitch({ iconSize = 15 }: { iconSize?: number }) {
   const theme = useTheme();
   return (
     <div className="theme-switch" role="group" aria-label="Colour theme">
@@ -34,7 +34,7 @@ export function ThemeSwitch() {
           title={label}
           onClick={() => setTheme(choice)}
         >
-          <Icon name={icon} size={15} />
+          <Icon name={icon} size={iconSize} />
           <span className="sr-only">{label}</span>
         </button>
       ))}
@@ -48,38 +48,40 @@ export function Nav() {
   const staff = useStaff();
   const coin = usePublicConfig().config?.brand.coinName;
   return (
-    <nav className="site-nav" aria-label="Pages">
-      <Link href="/" className="site-mark" aria-label="Front page">
-        <Orchid size={22} />
-        {coin && <span>{coin}</span>}
-      </Link>
-      <ul>
-        {PAGES.map(([href, label]) => (
-          <li key={href}>
-            <Link href={href} aria-current={path === href ? "page" : undefined}>
-              {label}
-            </Link>
-          </li>
-        ))}
-      </ul>
-      <div className="site-tools">
-        <ResetData />
-        <ThemeSwitch />
-        {staff && (
-          <div className="site-user">
-            <span>
-              <Icon name="user" size={15} />
-              <b>{staff.user.displayName}</b>
-              <small>{staff.user.roles.map((r) => ROLE_WORD[r] ?? r).join(" · ")}</small>
-            </span>
-            <button type="button" className="btn tiny ghost" onClick={() => void signOut(staff.token)}>
-              <Icon name="logout" size={14} />
-              Sign out
-            </button>
-          </div>
-        )}
-      </div>
-    </nav>
+    <UiScale value={1}>
+      <nav className="site-nav" aria-label="Pages">
+        <Link href="/" className="site-mark" aria-label="Front page">
+          <Orchid size={26} />
+          {coin && <span>{coin}</span>}
+        </Link>
+        <ul>
+          {PAGES.map(([href, label]) => (
+            <li key={href}>
+              <Link href={href} aria-current={path === href ? "page" : undefined}>
+                {label}
+              </Link>
+            </li>
+          ))}
+        </ul>
+        <div className="site-tools">
+          <ResetData />
+          <ThemeSwitch iconSize={17} />
+          {staff && (
+            <div className="site-user">
+              <span>
+                <Icon name="user" size={15} />
+                <b>{staff.user.displayName}</b>
+                <small>{staff.user.roles.map((r) => ROLE_WORD[r] ?? r).join(" · ")}</small>
+              </span>
+              <button type="button" className="btn tiny ghost" onClick={() => void signOut(staff.token)}>
+                <Icon name="logout" size={14} />
+                Sign out
+              </button>
+            </div>
+          )}
+        </div>
+      </nav>
+    </UiScale>
   );
 }
 

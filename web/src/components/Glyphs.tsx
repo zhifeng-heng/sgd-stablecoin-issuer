@@ -1,9 +1,22 @@
+import { createContext, useContext } from "react";
 import type { IconName } from "../copy";
+
+/**
+ * The pages (guided demo, issuer console, partner portal, start page, tracker) are drawn at this size:
+ * their stylesheet lengths were scaled by it once. The top bars and the landing page stay at full size.
+ * Icons and marks are sized in code, so they read the scale from context: App sets it for the pages and
+ * each top bar sets it back to 1.
+ */
+export const UI_SCALE = 0.9;
+const Scale = createContext(1);
+export const UiScale = Scale.Provider;
+const useSize = (size: number) => Math.round(size * useContext(Scale) * 2) / 2;
 
 /** The mark: a five-petal orchid drawn from plain ellipses. Five petals for the five stars. */
 export function Orchid({ size = 28, className }: { size?: number; className?: string }) {
+  const px = useSize(size);
   return (
-    <svg className={`orchid${className ? ` ${className}` : ""}`} width={size} height={size} viewBox="0 0 40 40" aria-hidden="true">
+    <svg className={`orchid${className ? ` ${className}` : ""}`} width={px} height={px} viewBox="0 0 40 40" aria-hidden="true">
       <g transform="translate(20 20)">
         {[0, 72, 144, 216, 288].map((angle) => (
           <ellipse key={angle} className="orchid-petal" cx="0" cy="-9.4" rx="5.4" ry="9.6" transform={`rotate(${angle})`} />
@@ -55,10 +68,11 @@ const paths: Record<
 export type GlyphName = keyof typeof paths;
 
 export function Icon({ name, size = 20 }: { name: GlyphName; size?: number }) {
+  const px = useSize(size);
   return (
     <svg
-      width={size}
-      height={size}
+      width={px}
+      height={px}
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"

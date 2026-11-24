@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { MotionConfig } from "framer-motion";
 import { takeArrival } from "./arrival";
 import { Link, navigate, useLocation } from "./router";
-import { Orchid } from "./components/Glyphs";
+import { Orchid, UI_SCALE, UiScale } from "./components/Glyphs";
 import { Nav } from "./components/Nav";
 import { ConsolePage } from "./pages/Console";
 import { DemoPage } from "./pages/Demo";
@@ -66,7 +66,8 @@ export default function App() {
   // Respect the viewer's reduced-motion setting everywhere.
   return (
     <MotionConfig reducedMotion="user">
-      {page}
+      {/* Every page but the landing stage is drawn at UI_SCALE; the top bars set themselves back to 1. */}
+      <UiScale value={path === "/" ? 1 : UI_SCALE}>{page}</UiScale>
       {arriving && <div className="arriveflash" aria-hidden="true" onAnimationEnd={() => setArriving(false)} />}
     </MotionConfig>
   );

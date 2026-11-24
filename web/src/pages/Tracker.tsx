@@ -6,7 +6,7 @@ import { useFlow, useNow, usePublicConfig, type FlowProblem } from "../useFlow";
 import type { Link } from "../useDemo";
 import { amount, between, duration, proseText, sgd, short, stamp, stopwatch } from "../format";
 import { readBalanceCents } from "../wallet";
-import { Icon, Orchid } from "../components/Glyphs";
+import { Icon, Orchid, UiScale } from "../components/Glyphs";
 import { Prose, statusWords } from "../components/ui";
 import { FlowLine, STOPPED, targetIndex } from "./tracker/FlowLine";
 import { SwimLane } from "./tracker/SwimLane";
@@ -191,27 +191,29 @@ const PROBLEM: Record<Exclude<FlowProblem, null>, { title: string; text: string 
 
 function TopBar({ coin, symbol, link, tech, onTech }: { coin: string; symbol: string | null; link: Link | null; tech: boolean | null; onTech?: (v: boolean) => void }) {
   return (
-    <header className="tk-top">
-      <div className="tk-brand">
-        <Orchid size={30} />
-        <strong>{coin}</strong>
-        {symbol && <span>{symbol}</span>}
-      </div>
-      <div className="tk-tools">
-        {link && (
-          <span className={`live ${link}`}>
-            <i aria-hidden="true" />
-            {link === "live" ? "Live" : link === "connecting" ? "Connecting" : "Reconnecting"}
-          </span>
-        )}
-        {tech !== null && onTech && (
-          <label className="switch">
-            <input type="checkbox" checked={tech} onChange={(e) => onTech(e.target.checked)} />
-            <span>Technical view</span>
-          </label>
-        )}
-      </div>
-    </header>
+    <UiScale value={1}>
+      <header className="tk-top">
+        <div className="tk-brand">
+          <Orchid size={30} />
+          <strong>{coin}</strong>
+          {symbol && <span>{symbol}</span>}
+        </div>
+        <div className="tk-tools">
+          {link && (
+            <span className={`live ${link}`}>
+              <i aria-hidden="true" />
+              {link === "live" ? "Live" : link === "connecting" ? "Connecting" : "Reconnecting"}
+            </span>
+          )}
+          {tech !== null && onTech && (
+            <label className="switch">
+              <input type="checkbox" checked={tech} onChange={(e) => onTech(e.target.checked)} />
+              <span>Technical view</span>
+            </label>
+          )}
+        </div>
+      </header>
+    </UiScale>
   );
 }
 

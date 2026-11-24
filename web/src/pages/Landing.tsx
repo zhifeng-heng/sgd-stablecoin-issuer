@@ -294,6 +294,22 @@ export function LandingPage() {
     return () => pending.forEach((id) => window.clearTimeout(id));
   }, []);
 
+  // Enter anywhere on the page does what the big button does. When a control has the keyboard focus
+  // (a door in orbit, the theme switch), Enter stays that control's, as it would anywhere else.
+  const enterRef = useRef(enter);
+  enterRef.current = enter;
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Enter" || e.repeat || e.isComposing || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+      const t = e.target as HTMLElement | null;
+      if (t?.closest("button, a, input, textarea, select, [contenteditable]")) return;
+      e.preventDefault();
+      enterRef.current(PRESENTER_MODE ? "/demo" : "/partner");
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
   useEffect(() => {
     const canvas = canvasRef.current;
     const ctx = canvas?.getContext("2d");
@@ -343,10 +359,12 @@ export function LandingPage() {
      * is sized first, from the window and from the room the words leave it, and capped so it never
      * crowds them; the page then lays the group out around a gap of exactly that size (.lspace), and
      * the coin is drawn in the gap. The issue/redeem switch sits at the top of the gap.
+     * Three breaths keep the parts apart: words to switch, switch to coin, coin to button. They grow
+     * with the window's height (more room, more air) within limits, and the coin takes what is left.
      * offsetTop and offsetHeight ignore the entry animations' transforms, so they are the settled layout.
      */
-    const SWITCH_ROOM = 56; // the switch and the breath under it, at the top of the gap
-    const BUTTON_ROOM = 20; // the breath between the coin and the button
+    const modeEl = stage.querySelector<HTMLElement>(".lmode");
+    const breath = (share: number, min: number, max: number) => Math.round(Math.min(max, Math.max(min, h * share)));
     const fit = () => {
       dpr = Math.min(window.devicePixelRatio || 1, 2);
       w = canvas.clientWidth;
@@ -357,6 +375,12 @@ export function LandingPage() {
       const padTop = pad ? parseFloat(pad.paddingTop) : 64;
       const padBottom = pad ? parseFloat(pad.paddingBottom) : 52;
       const words = (headEl?.offsetHeight ?? 160) + (footEl?.offsetHeight ?? 60);
+      const switchH = modeEl?.offsetHeight || 32;
+      const aboveSwitch = breath(0.026, 12, 34); // the words, then the switch
+      const underSwitch = breath(0.03, 16, 38); // the switch, then the coin
+      const BUTTON_ROOM = breath(0.042, 20, 48); // the coin, then the button
+      const SWITCH_ROOM = aboveSwitch + switchH + underSwitch;
+      stage.style.setProperty("--switch-drop", `${switchH + underSwitch}px`);
       const room = h - padTop - padBottom - words - SWITCH_ROOM - BUTTON_ROOM;
       // 1.05: the near edge of a tilted coin is drawn a little larger than its radius.
       const r = Math.max(56, Math.min(w * (w < 700 ? 0.32 : 0.24), h * 0.185, 210, room / 2 / 1.05));
@@ -670,10 +694,10 @@ export function LandingPage() {
 
       <header className="ltop">
         <span className="lmark">
-          <Orchid size={24} />
+          <Orchid size={32} />
           {coinName}
         </span>
-        <ThemeSwitch />
+        <ThemeSwitch iconSize={19} />
       </header>
 
       {DOORS.map((door, i) => (
@@ -769,7 +793,9 @@ export function LandingPage() {
             Enter the demo
             <Icon name="arrow" size={18} />
           </button>
-          <p className="lhint">or step through anything in orbit</p>
+          <p className="lhint">
+            press <kbd>Enter</kbd>, or step through anything in orbit
+          </p>
         </div>
       </div>
 

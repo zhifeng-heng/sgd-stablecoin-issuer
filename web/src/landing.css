@@ -32,14 +32,23 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 18px clamp(18px, 3vw, 40px);
+  padding: 20px clamp(18px, 3vw, 40px);
 }
+/* The front page's own bar: a larger mark and theme switch than the pages' top bar. */
 .lmark {
   display: inline-flex;
   align-items: center;
-  gap: 9px;
-  font: 800 18px/1 var(--font-display);
-  letter-spacing: -0.01em;
+  gap: 11px;
+  font: 800 23px/1 var(--font-display);
+  letter-spacing: -0.015em;
+}
+.ltop .theme-switch {
+  padding: 3px;
+  gap: 3px;
+}
+.ltop .theme-opt {
+  width: 38px;
+  height: 32px;
 }
 
 .lhero {
@@ -160,6 +169,15 @@
   margin: 14px 0 0;
   font-size: 12.5px;
   color: var(--ink-3);
+}
+.lhint kbd {
+  display: inline-block;
+  padding: 1px 6px;
+  border: 1px solid var(--line-2);
+  border-bottom-width: 2px;
+  border-radius: 5px;
+  font: 600 11px/1.4 var(--font-mono);
+  color: var(--ink-2);
 }
 
 /* The doors in orbit. Positioned every frame by the engine, so only their look lives here. */
@@ -306,7 +324,7 @@
 .lmode {
   position: absolute;
   left: 50%;
-  top: calc(var(--coin-cy) - var(--coin-r) * 1.05 - 50px);
+  top: calc(var(--coin-cy) - var(--coin-r) * 1.05 - var(--switch-drop, 50px));
   z-index: 7;
   display: inline-flex;
   gap: 2px;
