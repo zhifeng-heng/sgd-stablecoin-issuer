@@ -6,6 +6,8 @@
  *    with an expiry. Calls send `Authorization: Bearer <token>`; SSE endpoints may use `?access_token=`.
  *  - Presenter mode (local `npm run demo` only): the per-approver `x-approver-token` and the
  *    `x-admin-token` are accepted as well, so one presenter can play every part.
+ *  - The presenter kit (presenter.ts): with PRESENTER_CODE set, its holder signs in as any staff user
+ *    without the password. The session is an ordinary staff session.
  *  - Partners: `Authorization: Bearer vsk_test_...` (partners.ts).
  */
 import crypto from "node:crypto";
@@ -86,19 +88,37 @@ export class StaffAuth {
     return null;
   }
 
+  /** Every staff login, without anything secret: for the presenter kit's one-click sign-in. */
+  list(): StaffUser[] {
+    return [...this.users.values()].map((stored) => stored.user);
+  }
+
+  private async open(user: StaffUser): Promise<{ token: string; user: StaffUser; expiresAt: string }> {
+    const token = `vss_${crypto.randomBytes(32).toString("base64url")}`;
+    const { rows } = await this.db.query<{ expires_at: unknown }>(
+      `INSERT INTO staff_sessions (token_hash, user_id, expires_at)
+       VALUES ($1, $2, clock_timestamp() + ($3::double precision * interval '1 millisecond')) RETURNING expires_at`,
+      [sha256(token), user.id, this.config.sessionTtlMs],
+    );
+    return { token, user, expiresAt: toIso(rows[0].expires_at) };
+  }
+
   async login(username: string, password: string): Promise<{ token: string; user: StaffUser; expiresAt: string }> {
     const stored = this.users.get(username.trim().toLowerCase());
     const candidate = await scrypt(password, (stored ?? this.dummy).salt, KEY_LENGTH, SCRYPT);
     const ok = stored !== undefined && crypto.timingSafeEqual(candidate, stored.hash);
     if (!ok || !stored) throw new HttpError(401, "invalid_credentials", "Wrong username or password.");
+    return this.open(stored.user);
+  }
 
-    const token = `vss_${crypto.randomBytes(32).toString("base64url")}`;
-    const { rows } = await this.db.query<{ expires_at: unknown }>(
-      `INSERT INTO staff_sessions (token_hash, user_id, expires_at)
-       VALUES ($1, $2, clock_timestamp() + ($3::double precision * interval '1 millisecond')) RETURNING expires_at`,
-      [sha256(token), stored.user.id, this.config.sessionTtlMs],
-    );
-    return { token, user: stored.user, expiresAt: toIso(rows[0].expires_at) };
+  /**
+   * A session for `username` without its password. Only for a caller who has already proved the
+   * presenter code (presenter.ts): the session is the same as a password gives.
+   */
+  async loginAs(username: string): Promise<{ token: string; user: StaffUser; expiresAt: string }> {
+    const stored = this.users.get(username.trim().toLowerCase());
+    if (!stored) throw new HttpError(404, "unknown_staff_user", `There is no staff login "${username}".`);
+    return this.open(stored.user);
   }
 
   /** The user behind a session token, or null when it is unknown, expired or logged out. */

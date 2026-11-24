@@ -247,3 +247,32 @@ docker compose up -d --build
 | Issuer refuses: `... is a Hardhat dev key` | One of the keys in `.env` is a public development key. Use the keys from `npm run keys:new`. |
 | The web app loads but API calls fail with CORS errors | `WEB_DOMAIN` in `.env` must match the address in the browser exactly. |
 | A key shows as low | Step 11. |
+
+## 14. Presenting from the hosted copy (optional)
+
+Whoever presents the demo can hold one code instead of every staff password and the demo partner's key. It is off until you set it.
+
+1. **Set the code.** On the server, in `deploy/.env`:
+   ```bash
+   PRESENTER_CODE=<paste the output of: openssl rand -hex 24>
+   ```
+   then `docker compose up -d issuer`. The issuer's log says `presenter kit ON`. (Railway: set `PRESENTER_CODE` on the issuer service. AWS: add a SecureString parameter named `PRESENTER_CODE` beside the others and run `vanda-up`.)
+2. **Load the demo partner**, once, from your computer:
+   ```bash
+   PRESENTER_CODE=<the code> npm run seed -- --issuer https://api.example.com
+   ```
+   It creates Tidewell Payments Pte. Ltd. through the same APIs a partner uses, runs four real flows on the chain (one is left waiting for two officers) and saves the partner's credentials in the issuer, sealed with the code. It needs no password and no key. Running it again does nothing while that partner still works.
+3. **Unlock your browser.** Open `https://app.example.com/#presenter=<the code>` once, or press **Presenting? Use the presenter code** on any sign-in page and paste it. The part after `#` is never sent to a server. That browser now has:
+   - one button per staff login on the issuer console's sign-in, and one for the demo partner on the partner portal's;
+   - **Switch to …** on an approval that needs another officer;
+   - **Side by side** in the top bar, which opens the partner's screen and the issuer's as two windows, each signed in. Allow pop-ups for the site the first time.
+
+   **Turn off** on a sign-in page makes the browser forget the code.
+
+What the code is, so you can decide who gets it:
+
+- It signs in as **any** staff user, admin included, and reads the demo partner's API key, sandbox bank login and test wallet key. Treat it like all the staff passwords together: long, random, given only to presenters, changed when someone who had it leaves.
+- Signing in with it opens an ordinary staff session, so every approval still carries the officer's name and sessions expire and sign out as usual.
+- The issuer keeps it only in its environment. Wrong codes are counted per address like wrong passwords (20 a minute, then that address waits).
+- To change it: set a new `PRESENTER_CODE`, restart the issuer, and load the demo partner again (the saved one was sealed with the old code). To switch it off: empty it and restart.
+

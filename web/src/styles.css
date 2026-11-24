@@ -346,6 +346,97 @@ main {
   color: var(--coin-ink);
   box-shadow: var(--shadow);
 }
+/* A window that is one party's screen (side.ts): its colour along the top, and whose screen it is
+   where the links to the other pages were. Blue for the partner, green for the issuer. */
+.site-nav.side {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 4px 16px;
+  border-top: 3px solid var(--side);
+}
+.site-nav.side-partner {
+  --side: var(--cash);
+}
+.site-nav.side-issuer {
+  --side: var(--coin);
+}
+.side-who {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  color: var(--ink-2);
+  font-size: 15px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.side-who b {
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: var(--side);
+  color: var(--on-fill);
+  font: 800 11.5px/1 var(--font-body);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+@media (max-width: 576px) {
+  .side-who span {
+    display: none;
+  }
+}
+/* The presenter's "Side by side" button, and its note when the browser held a window back */
+.present {
+  position: relative;
+  display: inline-flex;
+}
+.present-note {
+  position: absolute;
+  top: calc(100% + 10px);
+  right: 0;
+  z-index: 50;
+  width: 300px;
+  max-width: calc(100vw - 24px);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 12px 14px;
+  border: 1px solid color-mix(in srgb, var(--wait) 55%, var(--line-2));
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: var(--shadow-pop);
+  color: var(--ink);
+  font-size: 13px;
+  line-height: 1.45;
+}
+/* The presenter code's field under a sign-in form (a hosted copy) */
+.presenter-unlock {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  text-align: left;
+}
+.presenter-unlock label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+.presenter-unlock .key-row {
+  display: flex;
+  gap: 7px;
+}
+.presenter-unlock .key-row input {
+  flex: 1;
+  min-width: 0;
+}
+.presenter-on .linkish {
+  font-size: inherit;
+}
+
 /* The account corner: a role badge and the role, opening a menu */
 .acct {
   position: relative;

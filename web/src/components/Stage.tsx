@@ -13,12 +13,12 @@ type Flow =
   | { kind: "redeem"; id: string; req: Redemption; customer: Customer | undefined };
 
 const STATIONS = [
-  { icon: "bank", title: "Customer's bank", caption: "Ordinary money leaves the customer's account." },
+  { icon: "bank", title: "Partner's bank", caption: "Ordinary money leaves the partner's account." },
   { icon: "vault", title: "Trust account", caption: "Locked away for coin holders. The issuer cannot spend it." },
-  { icon: "shield", title: "Checks", caption: "Is the customer allowed? Anyone on a sanctions list?" },
+  { icon: "shield", title: "Checks", caption: "Is the partner allowed? Anyone on a sanctions list?" },
   { icon: "keys", title: "Approval", caption: "" },
   { icon: "cube", title: "Blockchain", caption: "Proof of cash goes public, then coins are created." },
-  { icon: "wallet", title: "Customer's wallet", caption: "Digital dollars only the customer controls." },
+  { icon: "wallet", title: "Partner's wallet", caption: "Digital dollars only the partner controls." },
 ] as const;
 
 /** The approval station's caption, from the written policy rather than a fixed sentence. */
@@ -122,7 +122,7 @@ function useParcel(flow: Flow) {
 }
 
 function banner(flow: Flow, shown: number, target: number, symbol: string): { text: string; tone: string } {
-  const who = flow.customer?.legalName ?? "the customer";
+  const who = flow.customer?.legalName ?? "the partner";
   if (flow.kind === "mint") {
     const m = flow.req;
     if (shown !== target && m.status === "rejected") {
@@ -132,7 +132,7 @@ function banner(flow: Flow, shown: number, target: number, symbol: string): { te
       const passing = [
         `${who} sends ${sgd(m.amountCents)} from their bank.`,
         `${sgd(m.amountCents)} is now locked in the trust account.`,
-        "Checks on the customer and the wallet are complete.",
+        "Checks on the partner and the wallet are complete.",
         "Approvals recorded.",
         "On the blockchain.",
         "",
@@ -178,7 +178,7 @@ function banner(flow: Flow, shown: number, target: number, symbol: string): { te
   const r = flow.req;
   if (shown !== target) {
     if (r.status === "rejected") return { text: `Rejected. The coins are on their way back to ${who}'s wallet.`, tone: "warn" };
-    return { text: r.burnTxHash ? "Cash is on its way back to the customer." : "Coins on their way to the issuer.", tone: "info" };
+    return { text: r.burnTxHash ? "Cash is on its way back to the partner." : "Coins on their way to the issuer.", tone: "info" };
   }
   switch (r.status) {
     case "requested":
@@ -222,7 +222,7 @@ function StationDetail({ index, flow, demo }: { index: number; flow: Flow | null
     const cents = customer ? demo.bankCents[customer.bankAccountId] : undefined;
     return (
       <>
-        <div className="st-value name">{customer ? customer.legalName : "No customer yet"}</div>
+        <div className="st-value name">{customer ? customer.legalName : "No partner yet"}</div>
         <div className="st-note">{cents !== undefined ? `${sgd(cents)} in their account` : "Their own bank account"}</div>
       </>
     );
@@ -537,7 +537,7 @@ export function Stage({ demo, customerId }: { demo: Demo; customerId?: string | 
                 ))}
               </ol>
               <p className="stage-banner tone-info" role="status">
-                Nothing has been issued yet. Onboard a customer and send cash, or create a mint through the partner API,
+                Nothing has been issued yet. Onboard a partner and send cash, or create a mint through the partner API,
                 to set the line in motion.
               </p>
             </>

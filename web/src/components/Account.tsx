@@ -1,19 +1,19 @@
 import { useEffect, useRef, useState, type KeyboardEvent as KeyEvent, type ReactNode } from "react";
-import { DEMO_LOGINS, errorText, issuerApi, partnerApi, staffAuth, type DemoLogin } from "../api";
+import type { StaffUser } from "../../../shared/api-v1";
+import { errorText, issuerApi, partnerApi } from "../api";
 import { mask } from "../format";
-import { clearStaff, getStaff, setPartnerKey, setStaff, usePartnerKey, useStaff } from "../session";
+import { lockPresenter, presenterSignIn, unlockPresenter, usePresenter, usePresenterOffered } from "../presenter";
+import { clearStaff, setPartnerKey, usePartnerKey, useStaff } from "../session";
 import { Icon, type GlyphName } from "./Glyphs";
 
 /*
- * Who is signed in, and on a local `npm run demo` one click to be someone else.
+ * Who is signed in, and for whoever presents the demo one click to be someone else.
  *
- * The one-click logins are this run's staff logins, so a presenter never types or remembers a password.
- * They go through the normal staff login, so the session, the roles and the name on every approval are
- * exactly what a typed password gives. A hosted copy is built without them, and the switching parts
- * do not show.
+ * The one-click logins come from the presenter kit (presenter.ts): one code instead of every
+ * password. Signing in that way opens an ordinary staff session, so the roles and the name on every
+ * approval are exactly what a typed password gives. A local `npm run demo` has the code built in; on
+ * a hosted copy the presenter types it once. Without it the switching parts do not show.
  */
-
-export const hasDemoLogins = DEMO_LOGINS.length > 0;
 
 /* ───────────── Roles, said the same way everywhere ───────────── */
 
@@ -61,14 +61,6 @@ export function PartnerBadge({ name, size = 28 }: { name: string; size?: number 
 
 /* ───────────── Signing in and out ───────────── */
 
-/** Signs in as `login`, then ends the session it replaces. */
-async function signInAs(login: DemoLogin): Promise<void> {
-  const before = getStaff()?.token;
-  const res = await staffAuth.login(login.username, login.password);
-  setStaff({ token: res.token, user: res.user, expiresAt: res.expiresAt });
-  if (before) issuerApi({ kind: "staff", token: before }).logout().catch(() => undefined);
-}
-
 export async function signOut(token: string) {
   try {
     await issuerApi({ kind: "staff", token }).logout();
@@ -82,11 +74,11 @@ export async function signOut(token: string) {
 export function useSignInAs() {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const run = async (login: DemoLogin, after?: () => void) => {
+  const run = async (login: StaffUser, after?: () => void) => {
     setBusy(login.username);
     setError(null);
     try {
-      await signInAs(login);
+      await presenterSignIn(login.username);
       after?.();
     } catch (err) {
       setError(errorText(err));
@@ -105,8 +97,9 @@ export function useSignInAs() {
  */
 export function QuickSignIn({ roles }: { roles?: string[] }) {
   const staff = useStaff();
+  const { kit } = usePresenter();
   const { busy, error, run } = useSignInAs();
-  const logins = DEMO_LOGINS.filter((l) => (!roles || l.roles.some((r) => roles.includes(r))) && l.username !== staff?.user.username);
+  const logins = (kit?.logins ?? []).filter((l) => (!roles || l.roles.some((r) => roles.includes(r))) && l.username !== staff?.user.username);
 
   return (
     <div className="quick-in">
@@ -139,7 +132,7 @@ export function QuickSignIn({ roles }: { roles?: string[] }) {
  * Buttons that switch to each login that could do what is needed, e.g. give an approval still missing.
  * `onPick` runs before the switch, since the page under it remounts as the new login.
  */
-export function SwitchTo({ logins, onPick }: { logins: DemoLogin[]; onPick?: (login: DemoLogin) => void }) {
+export function SwitchTo({ logins, onPick }: { logins: StaffUser[]; onPick?: (login: StaffUser) => void }) {
   const { busy, error, run } = useSignInAs();
   if (logins.length === 0) return null;
   return (
@@ -160,6 +153,82 @@ export function SwitchTo({ logins, onPick }: { logins: DemoLogin[]; onPick?: (lo
         </button>
       ))}
       {error && <span className="switch-error">{error}</span>}
+    </div>
+  );
+}
+
+/**
+ * For a hosted copy: the presenter code's field, shown under a sign-in form when the issuer has a
+ * presenter kit and this browser has not unlocked it; and once it has, the way to turn it off.
+ */
+export function PresenterUnlock() {
+  const offered = usePresenterOffered();
+  const { kit, builtIn } = usePresenter();
+  const [open, setOpen] = useState(false);
+  const [code, setCode] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  if (kit && !builtIn) {
+    return (
+      <p className="fine presenter-on">
+        One-click sign-in is on in this browser.{" "}
+        <button type="button" className="linkish" onClick={lockPresenter}>
+          Turn off
+        </button>
+      </p>
+    );
+  }
+  if (!offered) return null;
+  if (!open) {
+    return (
+      <button type="button" className="linkish" onClick={() => setOpen(true)}>
+        Presenting? Use the presenter code
+      </button>
+    );
+  }
+  const submit = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await unlockPresenter(code);
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="presenter-unlock">
+      <label>
+        Presenter code
+        <span className="key-row">
+          <input
+            type="password"
+            value={code}
+            onChange={(e) => setCode(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key !== "Enter") return;
+              e.preventDefault();
+              void submit();
+            }}
+            autoComplete="off"
+            spellCheck={false}
+            className="mono-input"
+            autoFocus
+          />
+          <button type="button" className="btn small" onClick={() => void submit()} disabled={busy}>
+            {busy ? "Checking…" : "Unlock"}
+          </button>
+        </span>
+      </label>
+      {error && (
+        <p className="alert" role="alert">
+          <Icon name="stop" size={16} />
+          <span>{error}</span>
+        </p>
+      )}
+      <p className="fine">One code for whoever presents: it turns on one-click sign-in in this browser.</p>
     </div>
   );
 }
@@ -264,10 +333,11 @@ function Corner({
 /** The staff member signed in, and on a local demo the other logins, one click away. */
 function StaffAccount() {
   const staff = useStaff();
+  const { kit } = usePresenter();
   const { busy, error, run } = useSignInAs();
   if (!staff) return null;
   const { user } = staff;
-  const others = DEMO_LOGINS.filter((l) => l.username !== user.username);
+  const others = (kit?.logins ?? []).filter((l) => l.username !== user.username);
 
   return (
     <Corner

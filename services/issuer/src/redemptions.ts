@@ -270,7 +270,7 @@ export class Redemptions {
       payoutAccountId: customer.bankAccountId,
       createdVia: "showroom",
       checks: [
-        { name: "Customer is active", ok: true, detail: `${customer.legalName} is active.` },
+        { name: "Partner is active", ok: true, detail: `${customer.legalName} is active.` },
         { name: "Permit not expired", ok: true, detail: `The permit is valid until ${new Date(permit.deadline * 1000).toISOString()}.` },
         {
           name: "Balance sufficient",

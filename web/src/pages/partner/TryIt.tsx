@@ -145,7 +145,9 @@ export function TryIt({ load, config }: { load: PartnerLoad; config: PublicConfi
   // so the line below moves here instead of in another tab.
   const mintFlow = useFlow(latestMint?.id ?? "", trackingToken(latestMint?.trackingUrl));
   const redeemFlow = useFlow(redemption?.id ?? "", trackingToken(redemption?.trackingUrl));
-  const running = Boolean((mintFlow.view && mintFlow.view.status !== "completed") || (redeemFlow.view && redeemFlow.view.status !== "completed"));
+  const running = Boolean(
+    (latestMint && mintFlow.view && mintFlow.view.status !== "completed") || (redemption && redeemFlow.view && redeemFlow.view.status !== "completed"),
+  );
   const now = useNow(running);
 
   // The partner's own bank balance, read from the bank with the partner's own secret.
@@ -453,14 +455,15 @@ export function TryIt({ load, config }: { load: PartnerLoad; config: PublicConfi
           {...fold(3)}
           why="Each step below lights up only after it has really happened. Nothing here is a mock-up of progress."
         >
-          {mintFlow.view ? (
+          {/* Both, not the view alone: after "Start over" the last request's view outlives it by one render. */}
+          {mintFlow.view && latestMint ? (
             <>
               <div className="try-flow">
                 <FlowLine view={mintFlow.view} now={now} />
               </div>
               <div className="actions">
                 <StatusPill kind="mint" status={mintFlow.view.status} />
-                <TrackerLink className="btn ghost small" to={trackerHref(latestMint!.trackingUrl)}>
+                <TrackerLink className="btn ghost small" to={trackerHref(latestMint.trackingUrl)}>
                   Open the full tracker <Icon name="link" size={13} />
                 </TrackerLink>
               </div>
@@ -502,7 +505,7 @@ export function TryIt({ load, config }: { load: PartnerLoad; config: PublicConfi
               ? "The wallet has no coins yet. Finish steps 2 to 4 first."
               : "The wallet signs a permit here in the browser; the issuer collects the coins, destroys them and pays your bank."}
           </p>
-          {redeemFlow.view && (
+          {redeemFlow.view && redemption && (
             <>
               <div className="try-flow">
                 <FlowLine view={redeemFlow.view} now={now} />

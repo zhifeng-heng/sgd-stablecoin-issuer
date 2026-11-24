@@ -24,6 +24,7 @@ import type {
   Partner,
   PartnerCredentials,
   PartnerWallet,
+  PresenterPartner,
   PublicConfig,
   StaffUser,
   WebhookDelivery,
@@ -37,6 +38,15 @@ const trimSlash = (url: string) => url.replace(/\/+$/, "");
 
 export const ISSUER_URL: string = trimSlash(env.VITE_ISSUER_URL ?? "http://localhost:4000");
 export const BANK_URL: string = trimSlash(env.VITE_BANK_URL ?? "http://localhost:4100");
+/**
+ * Where live streams connect. A browser allows six HTTP/1.1 connections per host across all its tabs
+ * and windows. With the partner's screen and the issuer's open side by side, their streams alone can
+ * hold all six, and then every other call waits for ever. So on a local demo (plain HTTP on
+ * localhost) streams go to the same server under its other name, 127.0.0.1, which has six
+ * connections of its own, and ordinary calls keep theirs. A hosted copy is on HTTP/2, where one
+ * connection carries everything, and this changes nothing.
+ */
+export const STREAM_URL: string = ISSUER_URL.replace(/^http:\/\/localhost(?=[:/]|$)/, "http://127.0.0.1");
 /** Local `npm run demo` only: the guided demo works without logins, using the tokens below. */
 export const PRESENTER_MODE: boolean = env.VITE_PRESENTER_MODE === "1";
 export const ADMIN_TOKEN: string = env.VITE_ADMIN_TOKEN ?? "";
@@ -48,15 +58,7 @@ export const RESET_URL: string = trimSlash(env.VITE_RESET_URL ?? "");
 export const RESET_TOKEN: string = env.VITE_RESET_TOKEN ?? "";
 
 /** The demo partner that demo data creates: everything a browser needs to act as it at once. */
-export interface DemoPartner {
-  partnerId: string;
-  name: string;
-  apiKey: string;
-  bankBaseUrl: string;
-  bankAccountId: string;
-  bankSecret: string;
-  wallet: { address: Hex; privateKey: Hex; createdAt: string };
-}
+export type DemoPartner = PresenterPartner;
 
 /** One call to the running `npm run demo`'s control port, with this run's token. */
 async function control<T>(method: "GET" | "POST", path: string, body?: unknown): Promise<{ status: number; json: T & { message?: string } }> {
@@ -110,31 +112,11 @@ function readApproverTokens(): Record<string, string> {
 /** Presenter mode only: each officer's token, so one presenter can play both officers. */
 export const APPROVER_TOKENS: Record<string, string> = PRESENTER_MODE ? readApproverTokens() : {};
 
-/** One of this run's staff logins, as `npm run demo` made it. */
-export interface DemoLogin {
-  username: string;
-  displayName: string;
-  roles: string[];
-  password: string;
-}
-function readDemoLogins(): DemoLogin[] {
-  try {
-    const parsed: unknown = JSON.parse(env.VITE_STAFF_LOGINS ?? "[]");
-    return Array.isArray(parsed)
-      ? parsed.filter(
-          (l): l is DemoLogin =>
-            l && typeof l.username === "string" && typeof l.password === "string" && Array.isArray(l.roles),
-        )
-      : [];
-  } catch {
-    return [];
-  }
-}
 /**
- * Presenter mode only: this run's staff logins with their passwords, so the sign-in page can offer one
- * click per officer. They sign in through the normal staff login. A hosted build has none.
+ * Local `npm run demo` only: the issuer's presenter code, so the sign-in pages offer one click per
+ * login from the start. A hosted build has none; there the presenter types it once (presenter.ts).
  */
-export const DEMO_LOGINS: DemoLogin[] = PRESENTER_MODE ? readDemoLogins() : [];
+export const PRESENTER_CODE: string = env.VITE_PRESENTER_CODE ?? "";
 
 export class ApiFailure extends Error {
   constructor(
@@ -219,7 +201,7 @@ export function issuerApi(auth: Auth) {
   return {
     auth,
     streamUrl: (since: number) =>
-      `${ISSUER_URL}/api/events/stream?since=${since}` +
+      `${STREAM_URL}/api/events/stream?since=${since}` +
       (auth.kind === "staff" ? `&access_token=${encodeURIComponent(auth.token)}` : ""),
 
     state: () => send<AppState>("/api/state", "read"),
@@ -273,6 +255,25 @@ export const staffAuth = {
     }),
 };
 
+/**
+ * The presenter kit: with the issuer's presenter code, the staff logins (signing in as any of them
+ * needs no password) and the demo partner's credentials. See services/issuer/src/presenter.ts.
+ */
+export const presenterApi = (code: string) => {
+  const headers = { "x-presenter-code": code };
+  return {
+    kit: () => call<{ logins: StaffUser[]; partner: DemoPartner | null }>(ISSUER_URL, "/api/presenter/kit", { headers }),
+    login: (username: string) =>
+      call<{ token: string; user: StaffUser; expiresAt: string }>(ISSUER_URL, "/api/presenter/login", { method: "POST", json: { username }, headers }),
+  };
+};
+
+/** Whether this issuer has a presenter kit at all, so a sign-in page knows to offer the code's field. */
+export const presenterKitOffered = () =>
+  call<{ presenterKit?: boolean }>(ISSUER_URL, "/health")
+    .then((h) => h.presenterKit === true)
+    .catch(() => false);
+
 /* ───────────────────────── Public, no login ───────────────────────── */
 
 export const publicApi = {
@@ -280,7 +281,7 @@ export const publicApi = {
   flow: (id: string, t: string) =>
     call<FlowView>(ISSUER_URL, `/v1/flows/${encodeURIComponent(id)}?t=${encodeURIComponent(t)}`),
   flowStreamUrl: (id: string, t: string) =>
-    `${ISSUER_URL}/v1/flows/${encodeURIComponent(id)}/stream?t=${encodeURIComponent(t)}`,
+    `${STREAM_URL}/v1/flows/${encodeURIComponent(id)}/stream?t=${encodeURIComponent(t)}`,
   docsUrl: `${ISSUER_URL}/v1/docs`,
   openApiUrl: `${ISSUER_URL}/v1/openapi.json`,
 };
@@ -300,7 +301,7 @@ export function partnerApi(apiKey: string) {
     call<T>(ISSUER_URL, path, { method: "POST", json, headers: headers({ "idempotency-key": uuid() }) });
 
   return {
-    streamUrl: `${ISSUER_URL}/v1/events/stream`,
+    streamUrl: `${STREAM_URL}/v1/events/stream`,
     streamHeaders: headers(),
 
     partner: () => get<{ partner: Partner }>("/v1/partner"),

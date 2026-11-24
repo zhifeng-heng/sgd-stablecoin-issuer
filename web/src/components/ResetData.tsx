@@ -87,7 +87,7 @@ export function ResetData() {
               <ul>
                 <li>
                   <Icon name="user" size={14} />
-                  Customers and partners, with their access keys
+                  Partners, with their access keys
                 </li>
                 <li>
                   <Icon name="bank" size={14} />

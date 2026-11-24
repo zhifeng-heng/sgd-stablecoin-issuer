@@ -1,12 +1,13 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { DocsLink } from "../components/DocsLink";
-import { ApiFailure, RESET_URL, errorText, fetchDemoPartner, loadDemoData, partnerApi } from "../api";
+import { ApiFailure, RESET_URL, errorText, fetchDemoPartner, loadDemoData, partnerApi, type DemoPartner } from "../api";
 import { adoptDemoPartner } from "../demoData";
 import { mask } from "../format";
+import { refreshPresenterKit, usePresenter } from "../presenter";
 import { Link, navigate, useLocation } from "../router";
 import { setPartnerKey, usePartnerKey } from "../session";
 import { usePublicConfig } from "../useFlow";
-import { PartnerBadge, shortName } from "../components/Account";
+import { PartnerBadge, PresenterUnlock, shortName } from "../components/Account";
 import { Icon, Orchid, type GlyphName } from "../components/Glyphs";
 import { Nav } from "../components/Nav";
 import { Alert, CopyButton, WalletPill } from "../components/ui";
@@ -17,12 +18,16 @@ import { TryIt } from "./partner/TryIt";
 import { usePartner } from "./partner/usePartner";
 
 /**
- * Signing in to the partner portal, laid out like the issuer console's sign-in: on a demo running on
- * this computer, one click as the demo partner with the API key a link away; anywhere else, the key.
+ * Signing in to the partner portal, laid out like the issuer console's sign-in: for whoever presents
+ * (the presenter kit is on, or the demo runs on this computer) one click as the demo partner, with
+ * the API key a link away; for anyone else, the key.
  */
-function KeyEntry() {
-  const oneClick = Boolean(RESET_URL);
-  const [typed, setTyped] = useState(!oneClick);
+function KeyEntry({ auto }: { auto: boolean }) {
+  const { kit, loading, builtIn } = usePresenter();
+  // A demo on this computer can make the demo partner on the spot; a hosted copy needs it saved in the kit.
+  const oneClick = Boolean(RESET_URL) || Boolean(kit?.partner);
+  const [wantTyped, setTyped] = useState(false);
+  const typed = !oneClick || wantTyped;
   const [key, setKey] = useState("");
   const [show, setShow] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -53,15 +58,18 @@ function KeyEntry() {
       <Orchid size={40} />
       <h1 id="key-title">Sign in to the partner portal</h1>
       <p className="hint">Partners sign in with the API key the issuer gave them. It stays in this tab and goes nowhere but the issuer.</p>
+      {loading && !oneClick && <p className="fine">Checking this browser's presenter code…</p>}
       {!typed && (
         <>
-          <DemoPartnerSignIn />
+          {/* Not before the kit has answered: its saved partner is the one to sign in as. */}
+          <DemoPartnerSignIn saved={kit?.partner ?? null} auto={auto && !loading} />
           <button type="button" className="linkish" onClick={() => setTyped(true)}>
             Use an API key instead
           </button>
+          {!builtIn && <PresenterUnlock />}
         </>
       )}
-      {typed && (
+      {typed && !(loading && !oneClick) && (
         <form onSubmit={submit} className="key-form">
           <label>
             API key
@@ -95,6 +103,7 @@ function KeyEntry() {
       <p className="fine">
         No key yet? <Link href="/start">Start here</Link> to see how to get your invitation.
       </p>
+      {typed && !oneClick && <PresenterUnlock />}
     </section>
   );
 }
@@ -133,11 +142,12 @@ function Inside() {
 }
 
 /**
- * On a demo running on this computer, a way in without a key: sign in as the demo partner, loading
- * demo data first if there is none since the last reset. The same one-click card as the issuer
- * console's staff logins.
+ * A way in without a key: sign in as the demo partner. `saved` is the one in the presenter kit; on a
+ * demo running on this computer, demo data is loaded first if there is none since the last reset.
+ * `auto` does it without the click, for a window opened to be the partner's. The same one-click card
+ * as the issuer console's staff logins.
  */
-function DemoPartnerSignIn() {
+function DemoPartnerSignIn({ saved, auto }: { saved: DemoPartner | null; auto: boolean }) {
   const [phase, setPhase] = useState<"idle" | "checking" | "loading">("idle");
   const [error, setError] = useState<string | null>(null);
 
@@ -145,10 +155,11 @@ function DemoPartnerSignIn() {
     setError(null);
     setPhase("checking");
     try {
-      let partner = await fetchDemoPartner();
+      let partner = saved ?? (RESET_URL ? await fetchDemoPartner() : null);
       if (!partner) {
         setPhase("loading");
         partner = await loadDemoData();
+        void refreshPresenterKit();
       }
       adoptDemoPartner(partner);
     } catch (e) {
@@ -156,14 +167,21 @@ function DemoPartnerSignIn() {
       setPhase("idle");
     }
   };
+  const started = useRef(false);
+  useEffect(() => {
+    if (!auto || started.current) return;
+    started.current = true;
+    void use();
+    // Once, when the window opens.
+  }, [auto]);
 
   return (
     <div className="quick-in">
       <p className="quick-label">Sign in as</p>
       <button type="button" className="quick-who" onClick={() => void use()} disabled={phase !== "idle"} autoFocus>
-        <PartnerBadge name={DEMO_PARTNER} size={34} />
+        <PartnerBadge name={saved?.name ?? DEMO_PARTNER} size={34} />
         <span>
-          <b>{shortName(DEMO_PARTNER)}</b>
+          <b>{shortName(saved?.name ?? DEMO_PARTNER)}</b>
           <small>
             {phase === "loading" ? "Loading demo data, about 15 seconds…" : phase === "checking" ? "Signing in…" : "The demo partner, with four real payments"}
           </small>
@@ -196,6 +214,12 @@ function Portal({ apiKey }: { apiKey: string }) {
     setTabState(next);
     navigate(next === "try" ? "/partner" : `/partner?tab=${next}`, { replace: true });
   };
+
+  // The tab says whose screen this is, so two windows side by side can be told apart at a glance.
+  const name = load.data?.partner.name;
+  useEffect(() => {
+    if (name) document.title = `${shortName(name)} · Partner portal`;
+  }, [name]);
 
   if (load.problem === "unauthorized") {
     return (
@@ -284,9 +308,16 @@ function Portal({ apiKey }: { apiKey: string }) {
 export function PartnerPage() {
   const apiKey = usePartnerKey();
   const { config } = usePublicConfig();
+  const { search } = useLocation();
   useEffect(() => {
-    document.title = "Partner portal";
-  }, []);
+    if (!apiKey) document.title = "Partner portal";
+  }, [apiKey]);
+  // A window opened to be the partner's (?as=partner) has signed in: the address forgets how, so
+  // signing out and reloading does not sign straight back in.
+  const as = search.get("as");
+  useEffect(() => {
+    if (apiKey && as) navigate("/partner", { replace: true });
+  }, [apiKey, as]);
 
   return (
     <div className="app">
@@ -312,7 +343,7 @@ export function PartnerPage() {
           <Portal key={apiKey} apiKey={apiKey} />
         ) : (
           <div className="portal-welcome">
-            <KeyEntry />
+            <KeyEntry auto={search.get("as") === "partner"} />
             <Inside />
           </div>
         )}

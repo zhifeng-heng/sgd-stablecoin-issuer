@@ -35,7 +35,7 @@ import { spawn } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import http from "node:http";
-import { demoPartnerStillThere, loadDemoData } from "./demo-data.mjs";
+import { demoPartnerStillThere, loadDemoData, savedDemoPartner } from "./demo-data.mjs";
 import { createRequire } from "node:module";
 import net from "node:net";
 import path from "node:path";
@@ -391,6 +391,8 @@ async function bootBackend({ secrets, staffUsers, fresh }) {
       BANK_WEBHOOK_SECRET: secrets.bankWebhookSecret,
       TRACKING_SECRET: secrets.trackingSecret,
       STAFF_USERS: JSON.stringify(staffUsers),
+      // One secret that signs in as any of them: the web app's one-click sign-in (presenter kit).
+      PRESENTER_CODE: secrets.presenterCode,
       APPROVER_TOKENS: JSON.stringify(secrets.approverTokens),
       ADMIN_TOKEN: secrets.adminToken ?? "",
       // The demo's and the e2e's webhook receivers run on this machine.
@@ -440,11 +442,26 @@ async function resetData(run) {
  * The demo partner and its history (scripts/demo-data.mjs). Asked for twice, it signs in to the one
  * already there instead of making another.
  */
+/**
+ * The demo partner that is there now, or null: the one this run loaded, or one saved in the issuer's
+ * presenter kit by "npm run seed -- --issuer", so the two ways of loading never make a second one.
+ */
+async function currentDemoPartner(run) {
+  if (await demoPartnerStillThere(issuerUrl, run.demoEnv.demoPartner)) return run.demoEnv.demoPartner;
+  const saved = await savedDemoPartner(issuerUrl, run.secrets.presenterCode).catch(() => null);
+  if (saved) {
+    run.demoEnv.demoPartner = saved;
+    saveDemoEnv(run);
+  }
+  return saved;
+}
+
 async function seedData(run) {
-  if (await demoPartnerStillThere(issuerUrl, run.demoEnv.demoPartner)) return { partner: run.demoEnv.demoPartner, created: false };
+  const existing = await currentDemoPartner(run);
+  if (existing) return { partner: existing, created: false };
   const began = Date.now();
   say("dev", "Loading demo data: a demo partner and four real flows ...");
-  const partner = await loadDemoData({ issuerUrl, staffUsers: run.staffUsers, say: (line) => say("dev", line) });
+  const partner = await loadDemoData({ issuerUrl, presenterCode: run.secrets.presenterCode, say: (line) => say("dev", line) });
   run.demoEnv.demoPartner = partner;
   saveDemoEnv(run);
   say("dev", `Demo data loaded in ${((Date.now() - began) / 1000).toFixed(1)} s.`);
@@ -509,8 +526,8 @@ function startControl(run) {
     }
 
     if (route === "GET /demo-partner") {
-      const partner = run.demoEnv.demoPartner;
-      return (await demoPartnerStillThere(issuerUrl, partner))
+      const partner = await currentDemoPartner(run);
+      return partner
         ? send(200, { partner })
         : send(404, { error: "not_found", message: "No demo data has been loaded since the last reset." });
     }
@@ -568,6 +585,7 @@ async function main() {
     trackingSecret: secret(32),
     approverTokens: presenterMode ? { treasury: secret(), compliance: secret() } : {},
     adminToken: presenterMode ? secret() : null,
+    presenterCode: secret(),
     resetToken: secret(),
   };
   const demoEnv = {
@@ -600,8 +618,9 @@ async function main() {
         VITE_PRESENTER_MODE: presenterMode ? "1" : "0",
         VITE_APPROVER_TOKENS: JSON.stringify(secrets.approverTokens),
         VITE_ADMIN_TOKEN: secrets.adminToken ?? "",
-        // Presenter mode only: the sign-in page offers one click per staff login, so nobody types these.
-        VITE_STAFF_LOGINS: presenterMode ? JSON.stringify(staffUsers) : "[]",
+        // The sign-in page's one-click logins. A rehearsal runs like a hosted copy, where the presenter
+        // types the code once (or opens the presenter link below), so the web app is not given it.
+        VITE_PRESENTER_CODE: presenterMode ? secrets.presenterCode : "",
         // Only a chain this script runs can be emptied, so only then does the app offer a Reset button.
         VITE_RESET_URL: ownNode ? controlUrl : "",
         VITE_RESET_TOKEN: ownNode ? secrets.resetToken : "",
@@ -620,6 +639,7 @@ async function main() {
   say("dev", "  Staff logins for this run (also in .demo-env.json, readable only by you):");
   for (const user of staffUsers) say("dev", `    ${user.username.padEnd(11)} ${user.password}   roles: ${user.roles.join(", ")}`);
   if (presenterMode) say("dev", "  No need to type them here: the web app's sign-in has a button for each.");
+  else say("dev", `  One-click sign-in, as on a hosted copy: open ${webUrl}/#presenter=${secrets.presenterCode} once in your browser.`);
   say("dev", "");
   say("dev", '  Create a partner:  npm run partner:create -- --name "Example Pte Ltd" --country SG');
   if (ownNode) say("dev", '  Start clean:       the Reset button in the web app\'s top bar, or "npm run reset" (logins stay the same)');

@@ -1,10 +1,14 @@
-import { useEffect, useMemo, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { AnimatePresence, motion } from "framer-motion";
 import { PRESENTER_MODE, authKey, type Auth } from "../api";
+import { oneStop } from "../copy";
+import { amount, sgd } from "../format";
 import { navigate, useLocation } from "../router";
-import { setStaff, useStaff, type StaffSession } from "../session";
+import { getStaff, setStaff, useStaff, type StaffSession } from "../session";
 import { useDemo } from "../useDemo";
 import { Controls } from "../components/Controls";
-import { hasDemoLogins } from "../components/Account";
+import { presenterSignIn, usePresenter } from "../presenter";
+import { roleTitle } from "../components/Account";
 import { Icon } from "../components/Glyphs";
 import { LoginForm, Nav, Waiting } from "../components/Nav";
 import { Alert, useAction } from "../components/ui";
@@ -19,10 +23,11 @@ import { Queue } from "./console/Queue";
  *
  * Who sees what. The tabs sit in three groups named after who uses them: everyone (watching the
  * books), the officers (approving), the admin (partners, controls, keys). The group the signed-in
- * login belongs to is marked. On a local npm run demo every tab shows; one the current login cannot
- * use shows a lock, and opening it offers the login that can, in one click. Elsewhere a login sees
- * only the groups it can use. Watching needs no sign-in on a local demo, so the overview works as a
- * wall display.
+ * login belongs to is marked. For whoever presents (the presenter kit is on: a local npm run demo,
+ * or a hosted copy unlocked with the presenter code) every tab shows; one the current login cannot
+ * use shows a lock, and opening it offers the login that can, in one click. Anyone else sees only
+ * the groups their login can use. Watching needs no sign-in on a local demo, so the overview works
+ * as a wall display.
  */
 
 type TabKey = "overview" | "books" | "approvals" | "partners" | "controls" | "keys";
@@ -64,9 +69,90 @@ const DOOR: Record<Exclude<TabKey, "overview" | "books">, [string, string]> = {
   keys: ["Keys are the admin's", "The issuer's signing keys, what each one may do and how much gas each has left."],
 };
 
+interface Arrival {
+  id: string;
+  kind: "mint" | "redemption";
+  cents: number;
+  who: string;
+}
+
+/**
+ * The request that has just landed for an officer while this console was open. What was already
+ * waiting when the page opened is not news. It clears when the request is decided, when dismissed,
+ * or by itself after half a minute.
+ */
+function useArrival(waiting: Arrival[] | null): [Arrival | null, () => void] {
+  const seen = useRef<Set<string> | null>(null);
+  const [fresh, setFresh] = useState<Arrival | null>(null);
+  const ids = waiting ? waiting.map((w) => w.id).join(",") : null;
+
+  useEffect(() => {
+    if (!waiting) return; // the books have not loaded yet
+    if (seen.current === null) {
+      seen.current = new Set(waiting.map((w) => w.id));
+      return;
+    }
+    const arrived = waiting.filter((w) => !seen.current!.has(w.id));
+    for (const w of arrived) seen.current.add(w.id);
+    if (arrived.length > 0) setFresh(arrived[arrived.length - 1]);
+    else setFresh((now) => (now && !waiting.some((w) => w.id === now.id) ? null : now));
+    // `ids` stands for `waiting`: the same requests in the same order.
+  }, [ids]);
+
+  useEffect(() => {
+    if (!fresh) return;
+    const timer = setTimeout(() => setFresh(null), 30_000);
+    return () => clearTimeout(timer);
+  }, [fresh]);
+
+  return [fresh, () => setFresh(null)];
+}
+
+/** Slides in when a request arrives, so eyes go to the issuer's screen at the moment it matters. */
+function ArrivalNotice({ arrival, symbol, onReview, onClose }: { arrival: Arrival | null; symbol: string; onReview: () => void; onClose: () => void }) {
+  return (
+    <AnimatePresence>
+      {arrival && (
+        <motion.aside
+          key={arrival.id}
+          className="arrival"
+          role="status"
+          initial={{ opacity: 0, x: 40 }}
+          animate={{ opacity: 1, x: 0 }}
+          exit={{ opacity: 0, x: 40 }}
+          transition={{ duration: 0.22 }}
+        >
+          <span className="arrival-icon" aria-hidden="true">
+            <Icon name={arrival.kind === "mint" ? "cube" : "flame"} size={18} />
+          </span>
+          <div>
+            <p className="arrival-label">New request</p>
+            <p className="arrival-text">
+              {oneStop(
+                arrival.kind === "mint"
+                  ? `${arrival.who} has paid ${sgd(arrival.cents)} and asks for coins.`
+                  : `${arrival.who} asks for ${amount(arrival.cents)} ${symbol} back as cash.`,
+              )}
+            </p>
+            <div className="arrival-actions">
+              <button type="button" className="btn primary small" onClick={onReview}>
+                Review <Icon name="arrow" size={13} />
+              </button>
+              <button type="button" className="btn ghost small" onClick={onClose}>
+                Dismiss
+              </button>
+            </div>
+          </div>
+        </motion.aside>
+      )}
+    </AnimatePresence>
+  );
+}
+
 function ConsoleBody({ auth, session, tab }: { auth: Auth; session: StaffSession | null; tab: TabKey }) {
   const demo = useDemo(auth);
   const act = useAction();
+  const presenting = usePresenter().kit !== null;
 
   // Refresh this officer's roles from the issuer once per session; a 401 here ends the session.
   useEffect(() => {
@@ -86,6 +172,15 @@ function ConsoleBody({ auth, session, tab }: { auth: Auth; session: StaffSession
     // Once per session token on purpose: `session` itself changes when this effect updates it.
   }, [session?.token]);
 
+  // Everything waiting for an officer: the count on the Approvals tab, and the notice when one arrives.
+  const loaded = demo.state;
+  const nameOf = (id: string) => loaded?.customers.find((c) => c.id === id)?.legalName ?? "A partner";
+  const queue: Arrival[] | null = loaded && [
+    ...loaded.mintRequests.filter((m) => m.status === "awaiting_approval").map((m) => ({ id: m.id, kind: "mint" as const, cents: m.amountCents, who: nameOf(m.customerId) })),
+    ...loaded.redemptions.filter((r) => r.status === "awaiting_approval").map((r) => ({ id: r.id, kind: "redemption" as const, cents: r.amountCents, who: nameOf(r.customerId) })),
+  ];
+  const [arrival, dismissArrival] = useArrival(queue);
+
   if (!demo.state) {
     return <Waiting offline={demo.link === "offline"} refused={demo.refused} what="Loading the issuer's books, the queue and the blockchain." />;
   }
@@ -100,9 +195,10 @@ function ConsoleBody({ auth, session, tab }: { auth: Auth; session: StaffSession
     const roles = rolesOf[group];
     return !roles || (session?.user.roles.some((r) => roles.includes(r)) ?? false);
   };
-  // A local demo shows every tab, locking the ones this login cannot use. Elsewhere a login sees its
-  // own groups, and the queue too, to watch it.
-  const everyTab = hasDemoLogins || !session;
+  // Whoever presents (the presenter kit is on) sees every tab, locked where this login cannot use it,
+  // since the login that can is one click away. Otherwise a login sees its own groups, and the queue
+  // too, to watch it.
+  const everyTab = presenting || !session;
   const shown = (group: GroupKey) => everyTab || has(group) || group === "officers";
   const groups = GROUPS.filter((g) => shown(g.key));
   const visible = TABS.filter((t) => shown(t.group));
@@ -110,7 +206,7 @@ function ConsoleBody({ auth, session, tab }: { auth: Auth; session: StaffSession
   const currentGroup = TABS.find((t) => t.key === current)!.group;
   const locked = (group: GroupKey) => everyTab && !has(group);
 
-  const waiting = state.mintRequests.filter((m) => m.status === "awaiting_approval").length + state.redemptions.filter((r) => r.status === "awaiting_approval").length;
+  const waiting = queue!.length;
   const lowKeys = (state.keys ?? []).filter((k) => k.low).length;
   const badge: Partial<Record<TabKey, ReactNode>> = {
     approvals: waiting > 0 ? <span className="tab-count wait">{waiting}</span> : null,
@@ -157,6 +253,17 @@ function ConsoleBody({ auth, session, tab }: { auth: Auth; session: StaffSession
         })}
       </div>
 
+      {/* On Approvals the request itself has just appeared in the list; anywhere else, say so. */}
+      <ArrivalNotice
+        arrival={current === "approvals" ? null : arrival}
+        symbol={state.config.token.symbol}
+        onClose={dismissArrival}
+        onReview={() => {
+          dismissArrival();
+          navigate("/console?tab=approvals", { replace: true });
+        }}
+      />
+
       <main className="console" role="tabpanel" aria-label={TABS.find((t) => t.key === current)!.label}>
         {current === "overview" && <Overview demo={demo} />}
         {current === "books" && <BooksTab demo={demo} />}
@@ -188,9 +295,24 @@ export function ConsolePage() {
   // Signed in: as that officer. Not signed in on a local demo: the presenter, for watching only.
   const auth = useMemo<Auth | null>(() => (token ? { kind: "staff", token } : PRESENTER_MODE ? { kind: "presenter" } : null), [token]);
 
+  // A window opened to be one officer's (?as=<username>) signs in as them by itself, when presenting.
+  const as = search.get("as");
+  const { kit } = usePresenter();
   useEffect(() => {
-    document.title = "Issuer console";
-  }, []);
+    if (!as || !kit) return;
+    const drop = () => navigate(tab === "overview" ? "/console" : `/console?tab=${tab}`, { replace: true });
+    const login = kit.logins.find((l) => l.username === as);
+    if (!login || getStaff()?.user.username === login.username) return drop();
+    presenterSignIn(login.username)
+      .catch(() => undefined)
+      .finally(drop);
+  }, [as, kit]);
+
+  // The tab says who is at this screen, so two windows side by side can be told apart at a glance.
+  const title = staff ? `${roleTitle(staff.user.roles)} · Issuer console` : "Issuer console";
+  useEffect(() => {
+    document.title = title;
+  }, [title]);
 
   return (
     <div className="app">
@@ -207,7 +329,7 @@ export function ConsolePage() {
       ) : (
         <LoginForm
           title="Sign in to the issuer console"
-          why="The issuer console shows the issuer's own books and every customer, and it is where officers approve. That needs a staff login."
+          why="The issuer console shows the issuer's own books and every partner, and it is where officers approve. That needs a staff login."
         />
       )}
     </div>

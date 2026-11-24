@@ -7,7 +7,7 @@ export function Books({ demo, keys = true }: { demo: Demo; keys?: boolean }) {
   const state = demo.state!;
   const { recon, ledger, holders, config } = state;
   const nameOf = (customerId: string | null) =>
-    customerId ? (state.customers.find((c) => c.id === customerId)?.legalName ?? "Customer") : "";
+    customerId ? (state.customers.find((c) => c.id === customerId)?.legalName ?? "Partner") : "";
   const roleOf = (address: string) => {
     const hit = Object.entries(config.roles).find(([, a]) => a.toLowerCase() === address.toLowerCase());
     return hit ? `Issuer ${hit[0]} key` : "";

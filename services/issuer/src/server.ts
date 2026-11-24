@@ -8,7 +8,7 @@ import path from "node:path";
 import Fastify from "fastify";
 import type { FastifyRequest } from "fastify";
 import cors from "@fastify/cors";
-import type { CreatePartnerBody, PublicConfig } from "../../../shared/api-v1.ts";
+import type { CreatePartnerBody, PresenterPartner, PublicConfig } from "../../../shared/api-v1.ts";
 import type { AppConfig, AppState, CreateCustomerBody, CreateRedemptionBody, SandboxNotice } from "../../../shared/types.ts";
 import { ApiLog } from "./apiLog.ts";
 import type { App } from "./app.ts";
@@ -33,6 +33,7 @@ import { formatSgd } from "./money.ts";
 import { docsHtml, openApiDocument } from "./openapi.ts";
 import { PartnerWebhooks } from "./partnerWebhooks.ts";
 import { Partners } from "./partners.ts";
+import { PresenterKit } from "./presenter.ts";
 import { RateLimitedError, RateLimiter } from "./ratelimit.ts";
 import { Recon } from "./recon.ts";
 import { Redemptions } from "./redemptions.ts";
@@ -145,6 +146,7 @@ async function main() {
   await bus.init();
   const sanctions = new Sanctions(config.sanctions, log);
   const auth = await StaffAuth.create(db, config);
+  const presenter = new PresenterKit(db, config);
 
   const app: App = {
     config,
@@ -278,7 +280,7 @@ async function main() {
       callback(null, allowed);
     },
     methods: ["GET", "POST", "DELETE", "OPTIONS"],
-    allowedHeaders: ["content-type", "authorization", "x-approver-token", "x-admin-token", "idempotency-key", "last-event-id", "cache-control"],
+    allowedHeaders: ["content-type", "authorization", "x-approver-token", "x-admin-token", "x-presenter-code", "idempotency-key", "last-event-id", "cache-control"],
     exposedHeaders: ["retry-after", "idempotent-replayed"],
     maxAge: 600,
   });
@@ -312,6 +314,7 @@ async function main() {
     contract: chain.address,
     sanctionsLoaded: sanctions.loaded,
     presenterMode: config.presenterMode,
+    presenterKit: presenter.enabled,
     hosted: config.hosted,
     lastSeq: bus.lastSeq,
   }));
@@ -326,6 +329,36 @@ async function main() {
   server.get("/api/auth/me", async (request) => ({ user: await auth.requireStaff(request) }));
   server.post("/api/auth/logout", async (request) => {
     await auth.logout(bearer(request));
+    return { ok: true as const };
+  });
+
+  /* ───────────── Presenter kit: one code instead of every password (presenter.ts) ───────────── */
+
+  // A wrong code counts against the address like a wrong password; past the limit even a right one waits.
+  const presenterGate = (request: FastifyRequest) => {
+    const key = `presenter:${request.ip}`;
+    limiter.check(key, config.rateLimits.loginPerIpPerMinute, "with a wrong presenter code from this address");
+    try {
+      presenter.require(request);
+    } catch (error) {
+      if (error instanceof HttpError && error.status === 401) limiter.count(key);
+      throw error;
+    }
+  };
+  server.get("/api/presenter/kit", async (request) => {
+    presenterGate(request);
+    const saved = await presenter.partner();
+    // A saved partner whose key no longer works (rotated, or the books were emptied) helps nobody.
+    const partner = saved && (await partners.authenticate(saved.apiKey)) ? saved : null;
+    return { logins: auth.list(), partner };
+  });
+  server.post("/api/presenter/login", async (request) => {
+    presenterGate(request);
+    return auth.loginAs(parse(S.presenterLoginBody, request.body).username);
+  });
+  server.post("/api/presenter/partner", async (request) => {
+    presenterGate(request);
+    await presenter.savePartner(parse(S.presenterPartnerBody, request.body) as PresenterPartner);
     return { ok: true as const };
   });
 
@@ -492,7 +525,7 @@ async function main() {
   await server.listen({ port: config.port, host: config.host });
   log(`issuer listening on http://${config.host === "0.0.0.0" ? "0.0.0.0" : "localhost"}:${config.port} (public ${config.publicIssuerUrl})`);
   log(
-    `mode: ${config.hosted ? "hosted" : "local"}; presenter mode ${config.presenterMode ? "ON (x-approver-token / x-admin-token accepted, console readable without login)" : "off"}; ${auth.count} staff login(s); partner webhooks to private addresses ${config.partnerWebhooks.allowPrivate ? "allowed" : "refused"}`,
+    `mode: ${config.hosted ? "hosted" : "local"}; presenter mode ${config.presenterMode ? "ON (x-approver-token / x-admin-token accepted, console readable without login)" : "off"}; presenter kit ${presenter.enabled ? "ON (PRESENTER_CODE signs in as any staff user)" : "off"}; ${auth.count} staff login(s); partner webhooks to private addresses ${config.partnerWebhooks.allowPrivate ? "allowed" : "refused"}`,
   );
 
   watcher.start();

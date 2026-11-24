@@ -103,7 +103,7 @@ function Tile({
 function StartHere({ demo }: { demo: Demo }) {
   const state = demo.state!;
   const { recon, config } = state;
-  const nameOf = (id: string) => state.customers.find((c) => c.id === id)?.legalName ?? "a customer";
+  const nameOf = (id: string) => state.customers.find((c) => c.id === id)?.legalName ?? "a partner";
   const waiting = [
     ...state.mintRequests.filter((m) => m.status === "awaiting_approval").map((m) => ({ cents: m.amountCents, who: m.customerId, kind: "coins for" })),
     ...state.redemptions.filter((r) => r.status === "awaiting_approval").map((r) => ({ cents: r.amountCents, who: r.customerId, kind: "cash for" })),

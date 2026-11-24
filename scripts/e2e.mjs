@@ -635,6 +635,34 @@ async function main() {
   check("state.keys: gas balance of all six signing keys", keys.length === 6 && keys.every((k) => k.address.toLowerCase() === config.roles[k.role].toLowerCase() && BigInt(k.balanceWei) > 0n && /^\d+\.\d{6}$/.test(k.balanceEth) && k.low === false),
     JSON.stringify(keys));
 
+  /* 12b: the presenter kit, one code instead of every password */
+  section("12b. Presenter kit");
+  const code = demoEnv.presenterCode;
+  const withCode = { "x-presenter-code": code };
+  const health = await issuer("GET", "/health");
+  check("the issuer says whether it has a presenter kit", health.presenterKit === true, JSON.stringify(health));
+  const kitNoCode = await call(ISSUER, "GET", "/api/presenter/kit");
+  const kitWrong = await call(ISSUER, "GET", "/api/presenter/kit", { headers: { "x-presenter-code": "not-the-code-not-the-code-0000" } });
+  check("the kit is refused without the code and with a wrong one", kitNoCode.status === 401 && kitWrong.status === 401 && kitWrong.json.error === "invalid_presenter_code", `${kitNoCode.text} / ${kitWrong.text}`);
+  const kit = await issuer("GET", "/api/presenter/kit", { headers: withCode });
+  check(
+    "the kit lists every staff login and nothing secret",
+    ["treasury", "compliance", "admin"].every((u) => kit.logins.some((l) => l.username === u)) && !/password|hash|salt/i.test(JSON.stringify(kit.logins)),
+    JSON.stringify(kit.logins),
+  );
+  const asCompliance = await issuer("POST", "/api/presenter/login", { headers: withCode, body: { username: "compliance" } });
+  const asWho = await issuer("GET", "/api/auth/me", { headers: { authorization: `Bearer ${asCompliance.token}` } });
+  check("the code signs in as a staff user: an ordinary session with that user's roles", asCompliance.token.startsWith("vss_") && asWho.user.username === "compliance" && asWho.user.roles.join() === "compliance", JSON.stringify(asWho));
+  const complianceControls = await call(ISSUER, "POST", "/api/controls/pause", { body: {}, headers: { authorization: `Bearer ${asCompliance.token}` } });
+  check("that session has no more rights than the user (an officer still cannot use the controls)", complianceControls.status === 403, complianceControls.text);
+  await issuer("POST", "/api/auth/logout", { headers: { authorization: `Bearer ${asCompliance.token}` } });
+  const loginNoCode = await call(ISSUER, "POST", "/api/presenter/login", { body: { username: "admin" } });
+  const loginUnknown = await call(ISSUER, "POST", "/api/presenter/login", { headers: withCode, body: { username: "nobody" } });
+  check("signing in needs the code (401) and a real staff user (404)", loginNoCode.status === 401 && loginUnknown.status === 404 && loginUnknown.json.error === "unknown_staff_user", `${loginNoCode.text} / ${loginUnknown.text}`);
+  const saveNoCode = await call(ISSUER, "POST", "/api/presenter/partner", { body: {} });
+  const saveBad = await call(ISSUER, "POST", "/api/presenter/partner", { headers: withCode, body: { name: "x" } });
+  check("saving a demo partner needs the code (401) and a whole one (400)", saveNoCode.status === 401 && saveBad.status === 400, `${saveNoCode.text} / ${saveBad.text}`);
+
   /* 13 */
   section("13. Admin creates partners; wallets are screened");
   const receiver = await startReceiver();

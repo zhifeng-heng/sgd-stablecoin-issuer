@@ -53,7 +53,7 @@ export const oneStop = (text: string) => text.replace(/(?<!\.)\.\.(?!\.)/g, ".")
 function describeEvent(event: DemoEvent, state: AppState): Line {
   const sym = state.config.token.symbol;
   const nameOf = (customerId: string | null | undefined) =>
-    state.customers.find((c) => c.id === customerId)?.legalName ?? "the customer";
+    state.customers.find((c) => c.id === customerId)?.legalName ?? "the partner";
   const mintCustomer = (mintRequestId: string) =>
     nameOf(state.mintRequests.find((m) => m.id === mintRequestId)?.customerId);
   const redeemCustomer = (redemptionId: string) =>
@@ -75,7 +75,7 @@ function describeEvent(event: DemoEvent, state: AppState): Line {
       return {
         icon: "user",
         tone: "info",
-        plain: `${event.data.customer.legalName} applied to become a customer.`,
+        plain: `${event.data.customer.legalName} applied to become a partner.`,
         tech: [`Wallet ${event.data.customer.walletAddress}`, `Country ${event.data.customer.country}`],
       };
 

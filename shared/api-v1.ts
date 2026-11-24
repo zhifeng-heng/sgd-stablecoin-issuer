@@ -293,6 +293,18 @@ export interface FlowView {
 
 export type StaffRole = "treasury" | "compliance" | "admin";
 
+/** What a browser needs to act as the demo partner at once. Test credentials: scripts/demo-data.mjs makes them. */
+export interface PresenterPartner {
+  partnerId: string;
+  name: string;
+  apiKey: string;
+  bankBaseUrl: string;
+  bankAccountId: string;
+  bankSecret: string;
+  wallet: { address: Hex; privateKey: Hex; createdAt: IsoTime };
+  loadedAt?: IsoTime;
+}
+
 export interface StaffUser {
   id: string;
   username: string;
@@ -306,6 +318,13 @@ export interface StaffUser {
  * POST /api/auth/logout  -> { ok: true }
  * Staff calls send `Authorization: Bearer <token>`. SSE endpoints accept `?access_token=<token>` instead,
  * because the browser's EventSource cannot set headers.
+ *
+ * Presenter kit (only when the issuer has PRESENTER_CODE set; every call sends it as `x-presenter-code`).
+ * One secret for whoever presents the demo, instead of every staff password and the demo partner's key:
+ * GET  /api/presenter/kit       -> { logins: StaffUser[]; partner: PresenterPartner | null }
+ * POST /api/presenter/login     { username } -> { token, user, expiresAt }   an ordinary staff session
+ * POST /api/presenter/partner   PresenterPartner -> { ok: true }             saved by the demo-data script
+ * Without PRESENTER_CODE these answer 404. A wrong code answers 401 invalid_presenter_code.
  *
  * Approvals (any staff with the matching role; the approver id comes from the session, never the body):
  * GET  /api/approvals                              -> { mints: MintRequest[]; redemptions: Redemption[] }  awaiting approval
@@ -358,7 +377,7 @@ export interface KeyHealth {
  * VITE_PRESENTER_MODE     "1" only for local `npm run demo`
  * VITE_APPROVER_TOKENS    presenter mode only: JSON { treasury: "...", compliance: "..." }
  * VITE_ADMIN_TOKEN        presenter mode only
- * VITE_STAFF_LOGINS       presenter mode only: JSON [{ username, displayName, roles, password }], for one-click sign-in
+ * VITE_PRESENTER_CODE     local `npm run demo` only: the issuer's PRESENTER_CODE, for one-click sign-in from the start
  *
  * Web routes: /  (front page)   /demo  (guided demo)   /console  (issuer console)   /partner  (partner portal)   /flows/:id?t=  (tracker)
  */

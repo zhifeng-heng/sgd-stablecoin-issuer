@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import type { CheckResult } from "../../../../shared/types";
-import { DEMO_LOGINS, errorText, publicApi, type ApprovalQueue } from "../../api";
+import { errorText, publicApi, type ApprovalQueue } from "../../api";
 import { eligibleApprovers, fromMint, fromRedemption, isPolicy, policyReason, verdictFor, type ApprovalItem } from "../../approvals";
 import { amount, clock, plural, sgd, short, stopwatch } from "../../format";
+import { usePresenter } from "../../presenter";
 import { trackerHref, trackerParams, TrackerLink } from "../../router";
 import type { StaffSession } from "../../session";
 import { useNow } from "../../useFlow";
@@ -63,12 +64,13 @@ function QueueItem({ demo, session, item, now }: { demo: Demo; session: StaffSes
   const failed = checks?.filter((c) => !c.ok).length ?? 0;
   const missing = Math.max(0, item.requiredApprovals - item.approvals.length);
 
-  // Local demo: the logins that could give an approval still missing here, one click away.
+  // Presenting: the logins that could give an approval still missing here, one click away.
+  const { kit } = usePresenter();
   const taken = new Set(item.approvals.map((a) => a.approverId));
   const eligible = eligibleApprovers(item, policy);
   const switchTo =
     missing > 0 && !verdict.canApprove
-      ? DEMO_LOGINS.filter((l) => l.username !== session.user.username && l.roles.some((r) => eligible.includes(r) && !taken.has(r)))
+      ? (kit?.logins ?? []).filter((l) => l.username !== session.user.username && l.roles.some((r) => eligible.includes(r) && !taken.has(r)))
       : [];
   const row = useRef<HTMLLIElement>(null);
   useEffect(() => {

@@ -38,6 +38,18 @@ export const addressBody = z.object({ address });
 export const allowanceBody = z.object({ allowanceCents: z.number().int().min(0).max(MAX_CENTS) });
 export const guardBody = z.object({ amountCents: cents });
 export const loginBody = z.object({ username: text(60), password: z.string().min(1).max(500) });
+export const presenterLoginBody = z.object({ username: text(60) });
+/** What a browser needs to act as the demo partner at once (scripts/demo-data.mjs makes it). */
+export const presenterPartnerBody = z.object({
+  partnerId: text(100),
+  name: text(200),
+  apiKey: text(200),
+  bankBaseUrl: z.string().url().max(300),
+  bankAccountId: text(100),
+  bankSecret: text(200),
+  wallet: z.object({ address, privateKey: bytes32, createdAt: text(40) }),
+  loadedAt: text(40).optional(),
+});
 export const createPartnerBody = z.object({
   name: text(200),
   country: text(60),

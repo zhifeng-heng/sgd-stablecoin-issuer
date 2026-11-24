@@ -410,7 +410,7 @@ export class Mints {
       if (!customer) {
         return unmatched(
           txn.virtualAccountNumber
-            ? `virtual account ${txn.virtualAccountNumber} does not belong to an active customer`
+            ? `virtual account ${txn.virtualAccountNumber} does not belong to an active partner`
             : "the transfer did not use a virtual account number",
           null,
           null,
@@ -539,7 +539,7 @@ export class Mints {
     const checks: CheckResult[] = [];
     const walletActive = wallet?.status === "active";
     checks.push({
-      name: "Customer is active",
+      name: "Partner is active",
       ok: customer.status === "active" && walletActive,
       detail: `${customer.legalName} is ${customer.status}; destination wallet ${row.wallet_address} is ${wallet?.status ?? "not registered"}.`,
     });

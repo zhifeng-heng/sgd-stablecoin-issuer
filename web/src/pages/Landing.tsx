@@ -7,7 +7,7 @@ import { navigate } from "../router";
 import { usePublicConfig } from "../useFlow";
 import { readReservesCents, readSupplyCents } from "../wallet";
 import { Icon, Orchid, type GlyphName } from "../components/Glyphs";
-import { ThemeSwitch } from "../components/Nav";
+import { SideBySide, ThemeSwitch } from "../components/Nav";
 
 /** The four doors. They orbit the coin; touching one dives straight through it to that page. */
 const DOORS: { to: string; icon: GlyphName; label: string; blurb: string }[] = [
@@ -795,6 +795,7 @@ export function LandingPage() {
           </button>
           <p className="lhint">
             press <kbd>Enter</kbd>, or step through anything in orbit
+            <SideBySide className="lpresent" />
           </p>
         </div>
       </div>

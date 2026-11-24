@@ -243,6 +243,11 @@ export function loadConfig() {
   const { approvers, tokens: approverTokens } = loadApprovers(presenterMode);
   const adminToken = presenterMode ? required("ADMIN_TOKEN") : null;
   if (adminToken !== null && adminToken.length < 16) throw new Error("ADMIN_TOKEN must be at least 16 characters.");
+  // One secret that stands in for every staff password, for whoever presents the demo (presenter.ts). Off unless set.
+  const presenterCode = process.env.PRESENTER_CODE?.trim() || null;
+  if (presenterCode !== null && presenterCode.length < 24) {
+    throw new Error("PRESENTER_CODE must be at least 24 characters: it signs in as any staff user. Make one with: openssl rand -hex 24");
+  }
 
   const policy = {
     dualApprovalThresholdCents: intEnv("DUAL_APPROVAL_THRESHOLD_CENTS", 1_000_000), // S$10,000
@@ -323,6 +328,7 @@ export function loadConfig() {
     sandboxLimits,
     approverTokens,
     adminToken,
+    presenterCode,
     staffUsers: loadStaffUsers(hosted),
     sessionTtlMs: intEnv("SESSION_TTL_HOURS", 12) * 3_600_000,
     partnerWebhooks: {

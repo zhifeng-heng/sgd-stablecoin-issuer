@@ -2702,7 +2702,8 @@
   align-self: center;
   margin-top: 6px;
 }
-@media (max-width: 810px) {
+/* Three across down to half a laptop screen, where the issuer's window sits when presenting side by side */
+@media (max-width: 640px) {
   .start-here {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -2821,4 +2822,50 @@ td.keys-state {
     padding-left: 0;
     border-left: 0;
   }
+}
+
+/* A request has just arrived for an officer: slides in at the top right of the issuer's screen */
+.arrival {
+  position: fixed;
+  top: 78px;
+  right: var(--gutter);
+  z-index: 45;
+  width: min(360px, calc(100vw - 2 * var(--gutter)));
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 12px;
+  padding: 14px 16px;
+  border: 1px solid color-mix(in srgb, var(--wait) 55%, var(--line-2));
+  border-left: 3px solid var(--wait);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: var(--shadow-pop);
+}
+.arrival-icon {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: var(--wait-soft);
+  color: var(--wait-ink);
+}
+.arrival-label {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--wait-ink);
+}
+.arrival-text {
+  margin-top: 2px;
+  color: var(--ink);
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.arrival-actions {
+  display: flex;
+  gap: 7px;
+  margin-top: 10px;
 }

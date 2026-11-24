@@ -170,6 +170,34 @@
   font-size: 12.5px;
   color: var(--ink-3);
 }
+/* For whoever presents: the two-window view, offered quietly beside the hint */
+.lhint .present {
+  margin-left: 12px;
+  padding-left: 12px;
+  border-left: 1px solid var(--line-2);
+}
+.lpresent {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 0;
+  background: none;
+  padding: 0;
+  color: var(--ink-2);
+  font: 600 12.5px/1.4 var(--font-body);
+  cursor: pointer;
+}
+.lpresent:hover {
+  color: var(--ink);
+}
+.lhint .present-note {
+  top: auto;
+  bottom: calc(100% + 10px);
+  right: auto;
+  left: 50%;
+  transform: translateX(-50%);
+  text-align: left;
+}
 .lhint kbd {
   display: inline-block;
   padding: 1px 6px;

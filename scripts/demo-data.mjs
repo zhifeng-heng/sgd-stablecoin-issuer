@@ -9,8 +9,12 @@
  *   3. redeem S$500    completes: the coins are destroyed and the cash is paid back
  *   4. mint S$50,000   paid and left waiting for two officers: an item in the Approvals queue
  *
+ * The officers sign in through the presenter kit (the issuer's PRESENTER_CODE), and the partner's
+ * credentials are saved there, so a presenter's browser signs in as the partner in one click.
+ *
  * Used by the running "npm run demo" (scripts/dev.mjs) for its control port, which serves the web app's
- * "Start with demo data" and "Use the demo partner", and "npm run seed".
+ * "Start with demo data" and the partner portal's one-click sign-in, and by "npm run seed", which can
+ * also load a hosted copy.
  */
 import { createRequire } from "node:module";
 import path from "node:path";
@@ -64,16 +68,24 @@ export async function demoPartnerStillThere(issuerUrl, demoPartner) {
   }
 }
 
+/** The demo partner saved in the issuer's presenter kit, or null when there is none that still works. */
+export async function savedDemoPartner(issuerUrl, presenterCode) {
+  const kit = await call(issuerUrl, "GET", "/api/presenter/kit", { headers: { "x-presenter-code": presenterCode } });
+  return kit.partner;
+}
+
 /**
- * Creates the demo partner and its history. Returns what a browser needs to act as that partner at
- * once: the API key, the bank login and the wallet's private key. Local demo only: these are test keys.
+ * Creates the demo partner and its history, and saves it in the issuer's presenter kit. Returns what
+ * a browser needs to act as that partner at once: the API key, the bank login and the wallet's
+ * private key. These are test credentials for a sandbox.
  */
-export async function loadDemoData({ issuerUrl, staffUsers, say = () => {} }) {
-  const loginOf = (role) => staffUsers.find((u) => u.roles.includes(role));
+export async function loadDemoData({ issuerUrl, presenterCode, say = () => {} }) {
+  const presenter = { "x-presenter-code": presenterCode };
+  const { logins } = await call(issuerUrl, "GET", "/api/presenter/kit", { headers: presenter });
   const signIn = async (role) => {
-    const user = loginOf(role);
-    if (!user) throw new Error(`No staff login with the ${role} role in this run.`);
-    const session = await call(issuerUrl, "POST", "/api/auth/login", { body: { username: user.username, password: user.password } });
+    const user = logins.find((u) => u.roles.includes(role));
+    if (!user) throw new Error(`The issuer has no staff login with the ${role} role.`);
+    const session = await call(issuerUrl, "POST", "/api/presenter/login", { headers: presenter, body: { username: user.username } });
     return { authorization: `Bearer ${session.token}` };
   };
 
@@ -161,7 +173,7 @@ export async function loadDemoData({ issuerUrl, staffUsers, say = () => {} }) {
   await mintReaches(fourth, ["awaiting_approval"]);
   say("demo data: S$50,000 paid and waiting for two officers");
 
-  return {
+  const demoPartner = {
     partnerId: partner.id,
     name: partner.name,
     apiKey,
@@ -171,4 +183,6 @@ export async function loadDemoData({ issuerUrl, staffUsers, say = () => {} }) {
     wallet: { address: owner.address, privateKey, createdAt: new Date().toISOString() },
     loadedAt: new Date().toISOString(),
   };
+  await call(issuerUrl, "POST", "/api/presenter/partner", { headers: presenter, body: demoPartner });
+  return demoPartner;
 }

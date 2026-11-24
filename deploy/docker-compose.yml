@@ -72,6 +72,8 @@ services:
       BANK_WEBHOOK_SECRET: ${BANK_WEBHOOK_SECRET}
       TRACKING_SECRET: ${TRACKING_SECRET:?set TRACKING_SECRET in deploy/.env}
       STAFF_USERS: ${STAFF_USERS:?set STAFF_USERS in deploy/.env}
+      # Optional: one secret for whoever presents the demo. Empty = the presenter kit is off.
+      PRESENTER_CODE: ${PRESENTER_CODE:-}
       DEMO_PRESENTER_MODE: "0"
       CHAIN_ID: ${CHAIN_ID:-84532}
       CHAIN_NAME: ${CHAIN_NAME:-}

@@ -149,7 +149,7 @@ export interface ApprovalRecord {
 }
 
 export interface CheckResult {
-  name: string; // "Customer is active", "Wallet not sanctioned", "Within mint limits", "Minter allowance sufficient"
+  name: string; // "Partner is active", "Wallet not sanctioned", "Within mint limits", "Minter allowance sufficient"
   ok: boolean;
   detail: string;
 }

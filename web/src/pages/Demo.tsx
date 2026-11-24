@@ -195,7 +195,7 @@ function Story({ demo }: { demo: Demo }) {
   const onboard = () =>
     act.run("onboard", async () => {
       const legalName = name.trim();
-      if (!legalName) throw new Error("Give the customer a name first.");
+      if (!legalName) throw new Error("Give the partner a name first.");
       const wallet = createWallet();
       const { account, accountSecret } = await bank.openAccount(legalName);
       await bank.fund(account.id, accountSecret, STARTING_CASH_CENTS);
@@ -207,7 +207,7 @@ function Story({ demo }: { demo: Demo }) {
 
   const pay = () =>
     act.run("pay", async () => {
-      if (!customer?.virtualAccountNumber || !identity) throw new Error("This customer's bank login lives in another browser. Start over to make one here.");
+      if (!customer?.virtualAccountNumber || !identity) throw new Error("This partner's bank login lives in another browser. Start over to make one here.");
       await bank.transfer(identity.accountSecret, {
         fromAccountId: identity.bankAccountId,
         toVirtualAccountNumber: customer.virtualAccountNumber,
@@ -218,7 +218,7 @@ function Story({ demo }: { demo: Demo }) {
 
   const redeem = () =>
     act.run("redeem", async () => {
-      if (!customer || !identity?.privateKey) throw new Error("This customer's wallet lives in another browser. Start over to make one here.");
+      if (!customer || !identity?.privateKey) throw new Error("This partner's wallet lives in another browser. Start over to make one here.");
       const permit = await signRedemptionPermit(config, config.roles.minter, identity.privateKey, redeemCents);
       await demo.api.redeem({ customerId: customer.id, amountCents: redeemCents, permit });
     });
@@ -255,7 +255,7 @@ function Story({ demo }: { demo: Demo }) {
         <Card
           key="onboard"
           step={stepOf(1, "Onboard")}
-          title="Meet your first customer"
+          title="Meet your first partner"
           lead={
             <>
               A business wants Singapore dollars it can move on a blockchain. Before it holds a single coin, the issuer has
@@ -265,7 +265,7 @@ function Story({ demo }: { demo: Demo }) {
           }
         >
           <label className="story-field">
-            The customer's legal name
+            The partner's legal name
             <input value={name} onChange={(e) => setName(e.target.value)} autoComplete="off" disabled={busy} />
           </label>
           <div className="story-actions">
@@ -371,7 +371,7 @@ function Story({ demo }: { demo: Demo }) {
           }
           lead={
             <>
-              Look below: cash in the trust account and coins in existence rose together, and they match. The coins sit in the customer's own wallet, where
+              Look below: cash in the trust account and coins in existence rose together, and they match. The coins sit in the partner's own wallet, where
               only they can move them. Now run it backwards: they ask for some of their cash back.
             </>
           }
@@ -414,7 +414,7 @@ function Story({ demo }: { demo: Demo }) {
           title="The coins are destroyed before any cash leaves"
           lead={
             <>
-              The customer signed the request inside their own wallet. The issuer collects the coins and holds them, destroys them, and only then releases the
+              The partner signed the request inside their own wallet. The issuer collects the coins and holds them, destroys them, and only then releases the
               cash. The order is the safeguard: there is never a moment when both the coins and the cash are out.
             </>
           }
@@ -433,7 +433,7 @@ function Story({ demo }: { demo: Demo }) {
               </li>
               <li className={["paid_out", "completed"].includes(redemption!.status) ? "done" : ""}>
                 <Icon name="check" size={15} />
-                Cash paid to the customer's bank
+                Cash paid to the partner's bank
               </li>
             </ul>
           )}
@@ -508,7 +508,7 @@ function Story({ demo }: { demo: Demo }) {
             <div className="story-cheat">
               <button className="btn" onClick={() => cheatFreeze(!cheats.frozen)} disabled={busy}>
                 <Icon name="snow" size={16} />
-                {act.busy === "freeze" ? "Sending…" : cheats.frozen ? "Unfreeze the customer's wallet" : "Freeze the customer's wallet"}
+                {act.busy === "freeze" ? "Sending…" : cheats.frozen ? "Unfreeze the partner's wallet" : "Freeze the partner's wallet"}
               </button>
               {cheats.frozen !== undefined && (
                 <Outcome tone={cheats.frozen ? "stop" : "good"}>
@@ -538,7 +538,7 @@ function Story({ demo }: { demo: Demo }) {
           title="That is everything a stablecoin issuer does"
           lead={
             <>
-              A customer was screened, paid in cash, was approved by the people the policy names, and received coins that the contract would not have created
+              A partner was screened, paid in cash, was approved by the people the policy names, and received coins that the contract would not have created
               without proof. Then it ran backwards. Every step was a real bank movement or a real transaction, and the two figures below never disagreed.
             </>
           }
@@ -558,7 +558,7 @@ function Story({ demo }: { demo: Demo }) {
           <div className="story-actions">
             <button className="btn ghost" onClick={startOver}>
               <Icon name="spark" size={15} />
-              Run it again with a new customer
+              Run it again with a new partner
             </button>
           </div>
         </Card>
@@ -637,7 +637,7 @@ export function DemoPage() {
     return (
       <div className="app">
         <Nav />
-        <LoginForm title="Sign in to run the guided demo" why="The guided demo acts as the issuer: it onboards a customer and approves payments. That needs a staff login." />
+        <LoginForm title="Sign in to run the guided demo" why="The guided demo acts as the issuer: it onboards a partner and approves payments. That needs a staff login." />
       </div>
     );
   }

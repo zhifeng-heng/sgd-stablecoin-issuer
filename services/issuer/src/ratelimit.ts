@@ -11,6 +11,31 @@ export class RateLimiter {
 
   constructor(private readonly windowMs = 60_000) {}
 
+  /**
+   * Throws 429 when `key` already has `limit` hits in this window, without counting one. With
+   * `count(key)` on each failure, this limits failures only: the caller who gets it right is not
+   * slowed, and one who keeps getting it wrong is locked out for the rest of the minute.
+   */
+  check(key: string, limit: number, what: string): void {
+    if (limit <= 0) return;
+    const now = Date.now();
+    const window = this.windows.get(key);
+    if (!window || now - window.start >= this.windowMs || window.count < limit) return;
+    const retryAfter = Math.ceil((window.start + this.windowMs - now) / 1000);
+    throw new RateLimitedError(`Too many requests ${what}: at most ${limit} a minute. Retry in ${retryAfter}s.`, retryAfter);
+  }
+
+  /** Counts one hit for `key` and never throws. */
+  count(key: string): void {
+    const now = Date.now();
+    let window = this.windows.get(key);
+    if (!window || now - window.start >= this.windowMs) {
+      window = { start: now, count: 0 };
+      this.windows.set(key, window);
+    }
+    window.count++;
+  }
+
   /** Counts one hit for `key`; throws 429 rate_limited above `limit` per window. 0 disables. */
   hit(key: string, limit: number, what: string): void {
     if (limit <= 0) return;

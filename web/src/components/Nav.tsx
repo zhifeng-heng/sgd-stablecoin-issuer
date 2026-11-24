@@ -3,7 +3,9 @@ import { ApiFailure, errorText, staffAuth, ISSUER_URL, PRESENTER_MODE } from "..
 import { Link, useLocation } from "../router";
 import { setStaff, setTheme, useTheme, type ThemeChoice } from "../session";
 import { usePublicConfig } from "../useFlow";
-import { AccountMenu, hasDemoLogins, QuickSignIn } from "./Account";
+import { usePresenter } from "../presenter";
+import { openSideBySide, SIDE, SIDE_HOME, type Side } from "../side";
+import { AccountMenu, PresenterUnlock, QuickSignIn } from "./Account";
 import { Icon, Orchid, UiScale } from "./Glyphs";
 import { ResetData } from "./ResetData";
 
@@ -48,10 +50,66 @@ export function ThemeSwitch({ iconSize = 15 }: { iconSize?: number }) {
 const whoFor = (path: string): "partner" | "staff" | null =>
   path === "/partner" || path === "/start" ? "partner" : path === "/demo" && PRESENTER_MODE ? null : "staff";
 
-/** The slim bar shared by the guided demo, the issuer console and the partner portal. */
+/** For whoever presents: opens the partner's screen and the issuer's as two windows, side by side. */
+export function SideBySide({ className = "btn tiny ghost" }: { className?: string }) {
+  const { kit } = usePresenter();
+  const [blocked, setBlocked] = useState(false);
+  if (!kit || SIDE) return null;
+  return (
+    <span className="present">
+      <button
+        type="button"
+        className={className}
+        title="Open the partner's screen and the issuer's screen as two windows, side by side"
+        onClick={() => {
+          const opened = openSideBySide(kit);
+          setBlocked(!opened.partner || !opened.issuer);
+        }}
+      >
+        <Icon name="columns" size={15} />
+        Side by side
+      </button>
+      {blocked && (
+        <span className="present-note" role="status">
+          Your browser held back a window. Allow pop-ups for this site (the icon in the address bar), then press again.
+          <button type="button" className="linkish" onClick={() => setBlocked(false)}>
+            OK
+          </button>
+        </span>
+      )}
+    </span>
+  );
+}
+
+const SIDE_WORD: Record<Side, [string, string]> = { partner: ["Partner", "Partner portal"], issuer: ["Issuer", "Issuer console"] };
+
+/**
+ * The slim bar shared by the guided demo, the issuer console and the partner portal. In a window
+ * opened to be one party's screen it shows whose screen it is instead of the way to the other pages.
+ */
 export function Nav() {
   const { path } = useLocation();
   const coin = usePublicConfig().config?.brand.coinName;
+  if (SIDE) {
+    return (
+      <UiScale value={1}>
+        <nav className={`site-nav side side-${SIDE}`} aria-label={`${SIDE_WORD[SIDE][0]}'s screen`}>
+          <Link href={SIDE_HOME[SIDE]} className="site-mark" aria-label={SIDE_WORD[SIDE][1]}>
+            <Orchid size={26} />
+            {coin && <span>{coin}</span>}
+          </Link>
+          <p className="side-who">
+            <b>{SIDE_WORD[SIDE][0]}</b>
+            <span>{SIDE_WORD[SIDE][1]}</span>
+          </p>
+          <div className="site-tools">
+            <ThemeSwitch iconSize={17} />
+            <AccountMenu who={SIDE === "partner" ? "partner" : "staff"} />
+          </div>
+        </nav>
+      </UiScale>
+    );
+  }
   return (
     <UiScale value={1}>
       <nav className="site-nav" aria-label="Pages">
@@ -69,6 +127,7 @@ export function Nav() {
           ))}
         </ul>
         <div className="site-tools">
+          <SideBySide />
           <ResetData />
           <ThemeSwitch iconSize={17} />
           <AccountMenu who={whoFor(path)} />
@@ -78,13 +137,15 @@ export function Nav() {
   );
 }
 
-
 /**
- * Staff login. On success the session is kept in this tab only. On a local demo it opens with one
- * button per staff login instead, `roles` being the roles that can use the page asking.
+ * Staff login. On success the session is kept in this tab only. With the presenter kit on (a local
+ * demo, or a hosted copy whose presenter typed the code) it opens with one button per staff login
+ * instead, `roles` being the roles that can use the page asking.
  */
 export function LoginForm({ title, why, roles }: { title: string; why: ReactNode; roles?: string[] }) {
-  const [typed, setTyped] = useState(!hasDemoLogins);
+  const { kit, loading, builtIn } = usePresenter();
+  const [wantTyped, setTyped] = useState(false);
+  const typed = !kit || wantTyped;
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
@@ -117,16 +178,17 @@ export function LoginForm({ title, why, roles }: { title: string; why: ReactNode
       <Orchid size={40} />
       <h1 id="login-title">{title}</h1>
       <p className="hint">{why}</p>
+      {loading && !kit && <p className="fine">Checking this browser's presenter code…</p>}
       {!typed && (
         <>
           <QuickSignIn roles={roles} />
           <button type="button" className="linkish" onClick={() => setTyped(true)}>
             Use a username and password instead
           </button>
-          <p className="fine">This run's logins, also printed in the terminal.</p>
+          {builtIn ? <p className="fine">This run's logins, also printed in the terminal.</p> : <PresenterUnlock />}
         </>
       )}
-      {typed && (
+      {typed && !loading && (
         <form onSubmit={submit} className="login-form">
           <label>
             Username
@@ -145,17 +207,20 @@ export function LoginForm({ title, why, roles }: { title: string; why: ReactNode
           <button className="btn primary wide" type="submit" disabled={busy}>
             {busy ? "Signing in…" : "Sign in"}
           </button>
-          {hasDemoLogins && (
+          {kit && (
             <button type="button" className="linkish" onClick={() => setTyped(false)}>
               Back to one-click sign-in
             </button>
           )}
         </form>
       )}
-      {typed && (
-        <p className="fine">
-          Signs in to the issuer at <code>{ISSUER_URL}</code>. The session lasts until you sign out or close this tab.
-        </p>
+      {typed && !loading && (
+        <>
+          <p className="fine">
+            Signs in to the issuer at <code>{ISSUER_URL}</code>. The session lasts until you sign out or close this tab.
+          </p>
+          {!kit && <PresenterUnlock />}
+        </>
       )}
     </section>
   );

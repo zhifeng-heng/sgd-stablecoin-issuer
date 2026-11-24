@@ -104,6 +104,9 @@ export default defineRailway(() => {
       ...sharedSecrets(),
       TRACKING_SECRET: preserve(),
       STAFF_USERS: preserve(),
+      // Optional: one code for whoever presents the demo (DEPLOY.md, "Presenting from the hosted copy").
+      // Set it by hand in Railway when you want it; unset, the presenter kit is off.
+      PRESENTER_CODE: preserve(),
       RPC_URL: preserve(),
       ADMIN_PRIVATE_KEY: preserve(),
       MASTER_MINTER_PRIVATE_KEY: preserve(),

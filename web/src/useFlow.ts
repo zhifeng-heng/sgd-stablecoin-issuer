@@ -27,6 +27,8 @@ export function useFlow(id: string, t: string | null): FlowLoad {
 
   useEffect(() => {
     if (!t) {
+      // No flow to follow any more (the partner started over): the last one's view goes with it.
+      setView(null);
       setProblem("missing_token");
       return;
     }
