@@ -91,12 +91,21 @@ function Happened({ children }: { children: ReactNode }) {
 }
 
 /** A plain-language button with the real API call it makes written small underneath. */
-function ApiButton({ call, children, ...rest }: { call: string; children: ReactNode } & ButtonHTMLAttributes<HTMLButtonElement>) {
+/** The button, anything that belongs beside it (its latest status), and under it the call it makes. */
+function ApiButton({
+  call,
+  beside,
+  children,
+  ...rest
+}: { call: string; beside?: ReactNode; children: ReactNode } & ButtonHTMLAttributes<HTMLButtonElement>) {
   return (
     <span className="api-btn">
-      <button className="btn primary" {...rest}>
-        {children}
-      </button>
+      <span className="api-row">
+        <button className="btn primary" {...rest}>
+          {children}
+        </button>
+        {beside}
+      </span>
       <code className="api-call">{call}</code>
     </span>
   );
@@ -365,15 +374,20 @@ export function TryIt({ load, config }: { load: PartnerLoad; config: PublicConfi
           </div>
           {mintCents !== null && <p className="try-rule">{approvalNote(mintCents)}</p>}
           <div className="actions">
-            <ApiButton call="POST /v1/mints" onClick={createMint} disabled={busy || registered?.status !== "active"}>
+            <ApiButton
+              call="POST /v1/mints"
+              onClick={createMint}
+              disabled={busy || registered?.status !== "active"}
+              beside={latestMint && <StatusPill kind="mint" status={latestMint.status} />}
+            >
               {act.busy === "mint" ? "Asking…" : mintCents ? `Ask for ${sgdShort(mintCents)} of coins` : "Ask for coins"}
             </ApiButton>
-            {latestMint && <StatusPill kind="mint" status={latestMint.status} />}
           </div>
           {registered?.status !== "active" && <p className="fine">Make the test wallet first.</p>}
           {latestMint && (
             <Happened>
-              Request {latestMint.id} is open and nothing has been created. {approvalNote(latestMint.amountCents)}
+              Request {latestMint.id} for {sgd(latestMint.amountCents)} is open and nothing has been created.{" "}
+              {approvalNote(latestMint.amountCents)}
             </Happened>
           )}
         </Step>
@@ -474,10 +488,14 @@ export function TryIt({ load, config }: { load: PartnerLoad; config: PublicConfi
             </label>
           </div>
           <div className="actions">
-            <ApiButton call="POST /v1/redemptions" onClick={redeem} disabled={busy || !wallet || !config || !held || held.balanceCents === 0}>
+            <ApiButton
+              call="POST /v1/redemptions"
+              onClick={redeem}
+              disabled={busy || !wallet || !config || !held || held.balanceCents === 0}
+              beside={redemption && <StatusPill kind="redemption" status={redemption.status} />}
+            >
               {act.busy === "redeem" ? "Signing and sending…" : "Sign and get cash back"}
             </ApiButton>
-            {redemption && <StatusPill kind="redemption" status={redemption.status} />}
           </div>
           <p className="fine">
             {!held || held.balanceCents === 0

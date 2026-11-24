@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import type { MintStatus, RedemptionStatus } from "../../../shared/types";
 import type { StepState, WalletStatus } from "../../../shared/api-v1";
 import { errorText } from "../api";
@@ -92,6 +92,39 @@ export function CodeBlock({ code, display, title, note }: { code: string; displa
         <code>{display ?? code}</code>
       </pre>
     </figure>
+  );
+}
+
+/**
+ * A small (i) beside a label that explains it in a sentence or two. Shows on hover and on keyboard
+ * focus; a tap toggles it on touch screens, and Escape or tapping elsewhere closes it.
+ */
+export function InfoTip({ about, children }: { about: string; children: ReactNode }) {
+  const id = useId();
+  const [open, setOpen] = useState(false);
+  return (
+    <span className={`infotip${open ? " open" : ""}`}>
+      <button
+        type="button"
+        className="infotip-btn"
+        aria-label={`What is ${about}?`}
+        aria-describedby={id}
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
+        onBlur={() => setOpen(false)}
+        onKeyDown={(e) => {
+          if (e.key === "Escape") {
+            setOpen(false);
+            e.currentTarget.blur();
+          }
+        }}
+      >
+        <Icon name="info" size={14} />
+      </button>
+      <span role="tooltip" id={id} className="infotip-body">
+        {children}
+      </span>
+    </span>
   );
 }
 

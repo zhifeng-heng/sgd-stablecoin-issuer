@@ -10,7 +10,7 @@ import { Icon, type GlyphName } from "../components/Glyphs";
 import { Nav } from "../components/Nav";
 import { Alert, CopyButton, WalletPill } from "../components/ui";
 import { Hooks, Requests } from "./partner/Hooks";
-import { Overview, PartnerCard } from "./partner/Overview";
+import { OwnBankLabel, Overview, PartnerCard, PayInLabel } from "./partner/Overview";
 import { Quickstart } from "./partner/Quickstart";
 import { TryIt } from "./partner/TryIt";
 import { usePartner } from "./partner/usePartner";
@@ -212,16 +212,20 @@ function Portal({ apiKey }: { apiKey: string }) {
         </div>
         <dl className="ab-facts">
           <div>
-            <dt>Deposit number</dt>
+            <dt>
+              <PayInLabel />
+            </dt>
             <dd className="mono">
               {load.data.partner.bank.standingVirtualAccountNumber ?? "none"}
               {load.data.partner.bank.standingVirtualAccountNumber && (
-                <CopyButton text={load.data.partner.bank.standingVirtualAccountNumber} what="deposit number" label="" />
+                <CopyButton text={load.data.partner.bank.standingVirtualAccountNumber} what="pay-in number" label="" />
               )}
             </dd>
           </div>
           <div>
-            <dt>Bank account</dt>
+            <dt>
+              <OwnBankLabel />
+            </dt>
             <dd className="mono">{load.data.partner.bank.accountId}</dd>
           </div>
           <div>

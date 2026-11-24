@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
 import type { FlowView, PublicConfig } from "../../../shared/api-v1";
+import { PRESENTER_MODE } from "../api";
 import { navigate, useLocation } from "../router";
 import { useFlow, useNow, usePublicConfig, type FlowProblem } from "../useFlow";
 import type { Link } from "../useDemo";
 import { amount, between, duration, proseText, sgd, short, stamp, stopwatch } from "../format";
 import { readBalanceCents } from "../wallet";
 import { Icon, Orchid } from "../components/Glyphs";
-import { Prose, StatusPill, statusWords } from "../components/ui";
+import { Prose, statusWords } from "../components/ui";
 import { FlowLine, STOPPED, targetIndex } from "./tracker/FlowLine";
 import { SwimLane } from "./tracker/SwimLane";
 import { DepositPanel, RequestCard, Webhooks } from "./tracker/Panels";
@@ -30,8 +31,23 @@ const WORKING: Record<string, string> = {
 
 const NUMBER_WORD = ["no", "one", "two", "three", "four"];
 
-/** One short line for the big banner. */
-function headline(view: FlowView): { text: string; tone: "done" | "wait" | "active" | "fail" } {
+interface Headline {
+  text: string;
+  /** Why, in one sentence, when the step says. */
+  why?: string;
+  tone: "done" | "wait" | "active" | "fail";
+  /** On the local demo, where the presenter is also the officer: the console page that moves it on. */
+  act?: { href: string; label: string };
+}
+
+/** "Two different officers (0 of 2 approved so far), because S$50,000.00 is above S$10,000.00." → the reason. */
+function because(text: string | null | undefined): string | null {
+  const m = /\bbecause\s+(.+?)\.?$/i.exec(proseText(text ?? ""));
+  return m ? m[1].charAt(0).toUpperCase() + m[1].slice(1) : null;
+}
+
+/** One short line for the big banner, and the reason under it. */
+function headline(view: FlowView): Headline {
   const sym = view.token.symbol;
   const step = view.steps[targetIndex(view.steps)];
   if (view.status === "completed") {
@@ -51,13 +67,23 @@ function headline(view: FlowView): { text: string; tone: "done" | "wait" | "acti
     if (step.key === "funds") return { text: `Waiting for ${sgd(view.amountCents)} to arrive at the bank`, tone: "wait" };
     if (step.key === "approval") {
       const count = /(\d+) of (\d+)/.exec(`${step.detail ?? ""} ${step.waitingFor ?? ""}`);
-      if (view.kind === "redemption") return { text: "Waiting for the treasury officer to approve", tone: "wait" };
+      const reason = because(step.waitingFor);
+      const act = PRESENTER_MODE ? { href: "/console?tab=approvals", label: "Approve in the issuer console" } : undefined;
+      if (view.kind === "redemption") {
+        return { text: "Waiting for the treasury officer to approve", why: reason ? `${reason}.` : undefined, tone: "wait", act };
+      }
       if (count) {
         const need = Number(count[2]);
         const who = need === 1 ? "an officer" : `${NUMBER_WORD[need] ?? need} officers`;
-        return { text: `Waiting for ${who} to approve (${count[1]} of ${need})`, tone: "wait" };
+        const limit = need === 1 ? "the most the written policy approves by itself" : "the most one officer may approve alone";
+        return {
+          text: `Waiting for ${who} to approve (${count[1]} of ${need})`,
+          why: reason ? `${reason}, ${limit}.` : undefined,
+          tone: "wait",
+          act,
+        };
       }
-      return { text: "Waiting for an officer to approve", tone: "wait" };
+      return { text: "Waiting for an officer to approve", why: reason ? `${reason}.` : undefined, tone: "wait", act };
     }
     return { text: `Waiting: ${step.title}`, tone: "wait" };
   }
@@ -247,6 +273,11 @@ export function TrackerPage({ id }: { id: string }) {
         <div className="tk-hero-main">
           <p className="eyebrow">
             {issuance ? "Issuing coins" : "Redeeming coins"} · {view.partner.name}
+            <span className="tk-sub">
+              {" "}
+              · {issuance ? "to" : "from"} wallet <span className="mono">{short(view.walletAddress, 6)}</span> · started{" "}
+              {stamp(view.createdAt)} · {view.chain.name}
+            </span>
           </p>
           <h1 className="tk-amount">
             {issuance ? (
@@ -267,30 +298,34 @@ export function TrackerPage({ id }: { id: string }) {
               </>
             )}
           </h1>
-          <p className="tk-sub">
-            {issuance ? "To" : "From"} wallet <span className="mono">{short(view.walletAddress, 6)}</span> · started{" "}
-            {stamp(view.createdAt)} · {view.chain.name}
-          </p>
-        </div>
-        <div className="tk-hero-side">
-          <StatusPill kind={view.kind} status={view.status} />
-          {total !== null && (
-            <span className="tk-clock">
-              {view.completedAt ? `took ${duration(total)}` : stopped ? "" : <>running <b className="mono">{stopwatch(total)}</b></>}
-            </span>
-          )}
         </div>
       </section>
 
+      {/* The one place the state is said in words: what, why, and for how long. */}
       {line && (
-        <p className={`tk-headline ${line.tone}`} role="status" aria-live="polite">
+        <div className={`tk-headline ${line.tone}`} role="status" aria-live="polite">
           <Icon name={line.tone === "done" ? "check" : line.tone === "wait" ? "clock" : line.tone === "fail" ? "cross" : "bolt"} size={22} />
-          <span>{line.text}</span>
-        </p>
+          <div className="tk-headline-words">
+            <p>{line.text}</p>
+            {line.why && <p className="tk-why">{line.why}</p>}
+          </div>
+          <div className="tk-headline-side">
+            {total !== null && !stopped && (
+              <span className="tk-clock">
+                {view.completedAt ? `took ${duration(total)}` : <>running <b className="mono">{stopwatch(total)}</b></>}
+              </span>
+            )}
+            {line.act && (
+              <a className="btn small" href={line.act.href} target="_blank" rel="noopener">
+                {line.act.label} <Icon name="link" size={13} />
+              </a>
+            )}
+          </div>
+        </div>
       )}
 
       <section className="card tk-line" aria-label={issuance ? "The issuance line" : "The redemption line"}>
-        <FlowLine view={view} now={now} />
+        <FlowLine view={view} now={now} proofsOnly={!tech} reasonAbove />
       </section>
 
       {view.depositInstructions && <DepositPanel d={view.depositInstructions} now={now} />}

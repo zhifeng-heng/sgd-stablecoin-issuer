@@ -15,7 +15,7 @@ export function Orchid({ size = 28, className }: { size?: number; className?: st
 }
 
 const paths: Record<
-  IconName | "check" | "cross" | "bolt" | "eye" | "copy" | "link" | "minus" | "arrow" | "logout" | "plus" | "trash" | "spark" | "sun" | "moon" | "auto",
+  IconName | "check" | "cross" | "bolt" | "eye" | "copy" | "link" | "minus" | "arrow" | "logout" | "plus" | "trash" | "spark" | "sun" | "moon" | "auto" | "info",
   string[]
 > = {
   bank: ["M3 9.5 12 4l9 5.5", "M5.5 10v7.5M10 10v7.5M14 10v7.5M18.5 10v7.5", "M3.5 20h17"],
@@ -35,6 +35,7 @@ const paths: Record<
   flame: ["M12 3.5c.6 3.2 4.8 5.3 4.8 10a4.8 4.8 0 0 1-9.6 0c0-2.3 1.2-3.6 2.4-4.6.2 1.7 1 2.6 2 2.9-.6-2.8-.4-5.6.4-8.3Z"],
   clock: ["M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17Z", "M12 7.5V12l3 2"],
   check: ["m5 12.5 4.5 4.5L19 7.5"],
+  info: ["M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17Z", "M12 11v5.5", "M12 7.8v.4"],
   cross: ["M6 6l12 12M18 6 6 18"],
   minus: ["M6 12h12"],
   bolt: ["M13 3 5 13.5h6L10 21l9-11h-6.5L13 3Z"],

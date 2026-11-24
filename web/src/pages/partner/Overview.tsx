@@ -2,8 +2,34 @@ import type { Partner } from "../../../../shared/api-v1";
 import { amount, sgd, short, stamp } from "../../format";
 import { trackerHref, TrackerLink } from "../../router";
 import { Icon } from "../../components/Glyphs";
-import { Alert, CopyButton, Pill, StatusPill, WalletPill } from "../../components/ui";
+import { Alert, CopyButton, InfoTip, Pill, StatusPill, WalletPill } from "../../components/ui";
 import type { PartnerData } from "./usePartner";
+
+/** The partner's two bank details, named and explained the same way wherever they appear. */
+export function PayInLabel() {
+  return (
+    <>
+      Pay in to
+      <InfoTip about="the pay-in number">
+        Vanda's bank account number for your payments, and yours alone. Send Singapore dollars here from your bank and
+        the same amount of coins goes to your first wallet. Everyone's money lands in Vanda's one trust account; this
+        number is how Vanda knows it came from you.
+      </InfoTip>
+    </>
+  );
+}
+
+export function OwnBankLabel() {
+  return (
+    <>
+      Your bank account
+      <InfoTip about="your bank account">
+        Your own account at the sandbox bank, holding test dollars. You pay in from it, and when you cash out coins the
+        dollars come back here. In real life this is your existing account at any bank.
+      </InfoTip>
+    </>
+  );
+}
 
 export function PartnerCard({ partner }: { partner: Partner }) {
   return (
@@ -27,12 +53,16 @@ export function PartnerCard({ partner }: { partner: Partner }) {
           <dd>{partner.bank.bankName}</dd>
         </div>
         <div>
-          <dt>Your bank account</dt>
-          <dd className="mono">{partner.bank.accountId}</dd>
+          <dt>
+            <PayInLabel />
+          </dt>
+          <dd className="mono">{partner.bank.standingVirtualAccountNumber ?? "none"}</dd>
         </div>
         <div>
-          <dt>Standing deposit number</dt>
-          <dd className="mono">{partner.bank.standingVirtualAccountNumber ?? "none"}</dd>
+          <dt>
+            <OwnBankLabel />
+          </dt>
+          <dd className="mono">{partner.bank.accountId}</dd>
         </div>
         <div>
           <dt>Most coins you may hold</dt>

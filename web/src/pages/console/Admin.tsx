@@ -7,7 +7,7 @@ import { mask, sgdShort, short, stamp, toCents } from "../../format";
 import { Link } from "../../router";
 import type { Demo } from "../../useDemo";
 import { Icon } from "../../components/Glyphs";
-import { Alert, CodeBlock, CopyButton, CopyField, Pill, useAction, WalletPill } from "../../components/ui";
+import { Alert, CodeBlock, CopyButton, CopyField, InfoTip, Pill, useAction, WalletPill } from "../../components/ui";
 
 const COUNTRIES = [
   ["SG", "Singapore"],
@@ -284,12 +284,23 @@ function PartnerList({ demo, partners, onRotated }: { demo: Demo; partners: Part
                 <dd>{p.country}</dd>
               </div>
               <div>
-                <dt>Bank account</dt>
-                <dd className="mono">{p.bank.accountId}</dd>
+                <dt>
+                  Pays in to
+                  <InfoTip about="the pay-in number">
+                    A number at the trust bank that belongs to this partner alone. Money sent to it lands in the trust
+                    account, is matched to this partner, and becomes coins in their first wallet.
+                  </InfoTip>
+                </dt>
+                <dd className="mono">{p.bank.standingVirtualAccountNumber ?? "none"}</dd>
               </div>
               <div>
-                <dt>Standing deposit number</dt>
-                <dd className="mono">{p.bank.standingVirtualAccountNumber ?? "none"}</dd>
+                <dt>
+                  Their bank account
+                  <InfoTip about="their bank account">
+                    The partner's own account. Their payments come from it, and their cash-outs are paid back into it.
+                  </InfoTip>
+                </dt>
+                <dd className="mono">{p.bank.accountId}</dd>
               </div>
               <div>
                 <dt>Created</dt>

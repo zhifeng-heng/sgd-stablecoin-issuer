@@ -116,7 +116,7 @@ function useAnchors(container: RefObject<HTMLElement>, anchors: RefObject<(HTMLE
 export function ActorChip({ actor }: { actor: Actor }) {
   const a = ACTOR[actor.kind];
   return (
-    <span className={`actor ${actor.kind}`} title={a.word}>
+    <span className={`actor ${actor.kind}`} title={`${a.word}: ${actor.label}`}>
       <Icon name={a.icon} size={13} />
       <span>{actor.label}</span>
     </span>
@@ -166,17 +166,29 @@ export function Refs({ refs }: { refs: StepRef[] }) {
   );
 }
 
+/** "Two different officers (0 of 2 approved so far), because …" → "two different officers". */
+function whoOnly(waitingFor: string): string {
+  return waitingPhrase(waitingFor).split(/\s\(|,\s*because\b/)[0];
+}
+
+/** References anyone can check for themselves on the chain. */
+const ON_CHAIN = new Set<StepRef["kind"]>(["tx", "block"]);
+
 function Station({
   step,
   kind,
   here,
   now,
+  proofsOnly,
+  reasonAbove,
   anchorRef,
 }: {
   step: FlowStep;
   kind: FlowView["kind"];
   here: boolean;
   now: number;
+  proofsOnly: boolean;
+  reasonAbove: boolean;
   anchorRef: (el: HTMLSpanElement | null) => void;
 }) {
   const [word, tone] = STEP_WORDS[step.state];
@@ -212,9 +224,11 @@ function Station({
         {step.state === "waiting" && (
           <p className="fl-wait">
             <span>
-              Waiting for <b>{step.waitingFor ? <Prose text={waitingPhrase(step.waitingFor)} /> : "the next party"}</b>
+              Waiting for{" "}
+              <b>
+                {step.waitingFor ? <Prose text={reasonAbove ? whoOnly(step.waitingFor) : waitingPhrase(step.waitingFor)} /> : "the next party"}
+              </b>
             </span>
-            {elapsed !== null && <span className="mono">{stopwatch(elapsed)}</span>}
           </p>
         )}
         {step.detail && (
@@ -240,14 +254,14 @@ function Station({
             ))}
           </ul>
         )}
-        <Refs refs={step.refs} />
+        <Refs refs={proofsOnly ? step.refs.filter((r) => ON_CHAIN.has(r.kind)) : step.refs} />
       </div>
       <p className="fl-time">
         {step.startedAt && (
           <>
             <time dateTime={step.startedAt}>{clock(step.startedAt)}</time>
             {tookWords && <span>{tookWords}</span>}
-            {step.state === "active" && elapsed !== null && <span>{stopwatch(elapsed)}</span>}
+            {(step.state === "active" || step.state === "waiting") && elapsed !== null && <span>{stopwatch(elapsed)}</span>}
           </>
         )}
       </p>
@@ -257,7 +271,22 @@ function Station({
 
 /* ───────────── The line ───────────── */
 
-export function FlowLine({ view, now }: { view: FlowView; now: number }) {
+/**
+ * `proofsOnly` keeps a station's references to what anyone can check on-chain (transactions, blocks);
+ * the issuer's and the bank's own ids (request, bank transaction, ledger entry) wait for the technical view.
+ */
+export function FlowLine({
+  view,
+  now,
+  proofsOnly = false,
+  reasonAbove = false,
+}: {
+  view: FlowView;
+  now: number;
+  proofsOnly?: boolean;
+  /** The page already says why the flow is waiting, so the station names only who it waits for. */
+  reasonAbove?: boolean;
+}) {
   const steps = view.steps;
   const n = steps.length;
   const target = targetIndex(steps);
@@ -302,6 +331,8 @@ export function FlowLine({ view, now }: { view: FlowView; now: number }) {
             kind={view.kind}
             here={i === shown}
             now={now}
+            proofsOnly={proofsOnly}
+            reasonAbove={reasonAbove}
             anchorRef={(el) => {
               anchors.current[i] = el;
             }}
