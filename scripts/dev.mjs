@@ -438,8 +438,8 @@ async function main() {
   say("dev", `  Issuer API    ${issuerUrl}   (partner API docs: ${issuerUrl}/v1/docs)`);
   say("dev", `  Sandbox bank  ${bankUrl}`);
   say("dev", `  Chain RPC     ${rpcUrl}   (chain ${chainId})`);
-  say("dev", webInstalled ? `  Web app       ${webUrl}` : "  Web app       not started (web/node_modules not found)");
-  say("dev", `  Presenter mode ${presenterMode ? "ON: the showroom works without logins" : "off: officers and admins log in"}`);
+  say("dev", webInstalled ? `  Web app       ${webUrl}   (start here; the guided demo is at ${webUrl}/demo)` : "  Web app       not started (web/node_modules not found)");
+  say("dev", `  Presenter mode ${presenterMode ? "ON: the guided demo and the control room work without logins" : "off: officers and admins log in"}`);
   say("dev", "");
   say("dev", "  Staff logins for this run (also in .demo-env.json, readable only by you):");
   for (const user of staffUsers) say("dev", `    ${user.username.padEnd(11)} ${user.password}   roles: ${user.roles.join(", ")}`);

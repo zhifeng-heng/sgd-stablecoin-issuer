@@ -1,18 +1,46 @@
 import { useState, type FormEvent, type ReactNode } from "react";
 import { ApiFailure, errorText, issuerApi, staffAuth, ISSUER_URL } from "../api";
 import { Link, useLocation } from "../router";
-import { clearStaff, setStaff, useStaff } from "../session";
+import { clearStaff, setStaff, setTheme, useStaff, useTheme, type ThemeChoice } from "../session";
 import { usePublicConfig } from "../useFlow";
 import { Icon, Orchid } from "./Glyphs";
 
 const PAGES: [string, string][] = [
-  ["/start", "Start here"],
-  ["/", "Showroom"],
+  ["/demo", "Guided demo"],
+  ["/showroom", "Control room"],
   ["/console", "Console"],
   ["/developers", "Developers"],
 ];
 
 const ROLE_WORD: Record<string, string> = { treasury: "Treasury", compliance: "Compliance", admin: "Admin" };
+
+const THEMES: [ThemeChoice, "sun" | "auto" | "moon", string][] = [
+  ["light", "sun", "Light"],
+  ["system", "auto", "Match my system"],
+  ["dark", "moon", "Dark"],
+];
+
+/** Light, dark, or whatever this computer is set to. The choice is remembered on this device. */
+export function ThemeSwitch() {
+  const theme = useTheme();
+  return (
+    <div className="theme-switch" role="group" aria-label="Colour theme">
+      {THEMES.map(([choice, icon, label]) => (
+        <button
+          key={choice}
+          type="button"
+          className="theme-opt"
+          aria-pressed={theme === choice}
+          title={label}
+          onClick={() => setTheme(choice)}
+        >
+          <Icon name={icon} size={15} />
+          <span className="sr-only">{label}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
 
 /** The slim bar shared by the showroom, the console and the developer portal. */
 export function Nav() {
@@ -21,7 +49,7 @@ export function Nav() {
   const coin = usePublicConfig().config?.brand.coinName;
   return (
     <nav className="site-nav" aria-label="Pages">
-      <Link href="/" className="site-mark" aria-label="Showroom">
+      <Link href="/" className="site-mark" aria-label="Front page">
         <Orchid size={22} />
         {coin && <span>{coin}</span>}
       </Link>
@@ -34,19 +62,22 @@ export function Nav() {
           </li>
         ))}
       </ul>
-      {staff && (
-        <div className="site-user">
-          <span>
-            <Icon name="user" size={15} />
-            <b>{staff.user.displayName}</b>
-            <small>{staff.user.roles.map((r) => ROLE_WORD[r] ?? r).join(" · ")}</small>
-          </span>
-          <button type="button" className="btn tiny ghost" onClick={() => void signOut(staff.token)}>
-            <Icon name="logout" size={14} />
-            Sign out
-          </button>
-        </div>
-      )}
+      <div className="site-tools">
+        <ThemeSwitch />
+        {staff && (
+          <div className="site-user">
+            <span>
+              <Icon name="user" size={15} />
+              <b>{staff.user.displayName}</b>
+              <small>{staff.user.roles.map((r) => ROLE_WORD[r] ?? r).join(" · ")}</small>
+            </span>
+            <button type="button" className="btn tiny ghost" onClick={() => void signOut(staff.token)}>
+              <Icon name="logout" size={14} />
+              Sign out
+            </button>
+          </div>
+        )}
+      </div>
     </nav>
   );
 }

@@ -68,7 +68,7 @@ function Showroom({ auth }: { auth: Auth }) {
   const demo = useDemo(auth);
   const coin = demo.state?.config.brand.coinName;
   useEffect(() => {
-    document.title = coin ? `${coin} Mint Control` : "Mint Control";
+    document.title = coin ? `${coin}: the control room` : "The control room";
   }, [coin]);
   if (!demo.state) {
     return (
@@ -105,7 +105,7 @@ function Showroom({ auth }: { auth: Auth }) {
 }
 
 /**
- * The showroom. In presenter mode (local `npm run demo`) it works without a login, as it always has.
+ * The control room (route /showroom; it was the showroom, and the code still calls it that). In presenter mode (local `npm run demo`) it works without a login, as it always has.
  * Anywhere else it needs a staff login, because the issuer's internal state is not public.
  */
 export function ShowroomPage() {
@@ -124,8 +124,8 @@ export function ShowroomPage() {
       <div className="app">
         <Nav />
         <LoginForm
-          title="Sign in to the showroom"
-          why="The showroom shows the issuer's internal state: the trust account, the books and every customer. That needs a staff login."
+          title="Sign in to the control room"
+          why="The control room shows the issuer's internal state: the trust account, the books and every customer. That needs a staff login."
         />
       </div>
     );

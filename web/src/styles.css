@@ -52,6 +52,54 @@
   --gutter: clamp(16px, 2.4vw, 36px);
 }
 
+/*
+  The dark set. Same meanings, same names: green is the coin, blue is cash, amber is waiting, red is
+  refused. Only the values change, so no component rule knows which theme is on. data-theme is written
+  before the first paint by the inline script in index.html, and kept by session.ts.
+*/
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  /* Surfaces: near-black with a breath of green, so the coin's colour glows on it instead of
+     sinking into a green-on-green haze. */
+  --bg: #070b0a;
+  --surface: #0e1513;
+  --surface-2: #151e1b;
+  --line: #1f2a26;
+  --line-2: #2e3d37;
+
+  /* Text: 16:1, 9:1 and 5.8:1 on a surface. */
+  --ink: #e9f0ec;
+  --ink-2: #a8b8b1;
+  --ink-3: #82948c;
+
+  /* On dark, fills are luminous and the text on them is dark: white on a green deep enough to hold
+     it is only 3.2:1, while dark ink on this emerald is 9.9:1. Same hue as the light theme's green,
+     lifted. -ink is the value text takes on a dark surface (10.8:1). */
+  --on-fill: #04130c;
+  --coin: #34d399;
+  --coin-ink: #5ee6ab;
+  --coin-soft: #0d2a20;
+
+  /* Cash */
+  --cash: #6aa5ff;
+  --cash-ink: #85b4f7;
+  --cash-soft: #101f36;
+
+  /* Status */
+  --wait: #e0a52e;
+  --wait-ink: #f0b94a;
+  --wait-soft: #2a2110;
+  --danger: #ff6b81;
+  --danger-ink: #ff8396;
+  --danger-soft: #33141d;
+
+  /* Depth: on dark, shadow alone cannot separate surfaces, so it is deeper and the lines do more */
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
+  --shadow-pop: 0 10px 34px rgba(0, 0, 0, 0.6);
+  --focus: #5ee6ab;
+}
+
 *,
 *::before,
 *::after {
@@ -228,8 +276,40 @@ main {
   color: var(--coin-ink);
   border-bottom-color: var(--coin);
 }
-.site-user {
+.site-tools {
   margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.theme-switch {
+  display: inline-flex;
+  padding: 2px;
+  gap: 2px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+}
+.theme-opt {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 24px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink-3);
+  cursor: pointer;
+}
+.theme-opt:hover {
+  color: var(--ink);
+}
+.theme-opt[aria-pressed="true"] {
+  background: var(--surface);
+  color: var(--coin-ink);
+  box-shadow: var(--shadow);
+}
+.site-user {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -1969,6 +2049,37 @@ td.coin {
     font-size: 13.5px;
     white-space: nowrap;
   }
+}
+
+/* Changing theme should feel like a light being dimmed, not a page being replaced. The global
+   prefers-reduced-motion rule below neutralises this for anyone who asked for less movement. */
+body,
+.site-nav,
+.card,
+.try-step,
+.theme-switch,
+.amount-preset {
+  transition: background-color 200ms ease, border-color 200ms ease, color 200ms ease;
+}
+
+::selection {
+  background: var(--coin-soft);
+  color: var(--coin-ink);
+}
+
+/* Each "here is what just happened" line arrives rather than appears. */
+@keyframes settle-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.try-did {
+  animation: settle-in 240ms ease-out both;
 }
 
 @media (prefers-reduced-motion: reduce) {

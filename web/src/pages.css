@@ -1283,6 +1283,99 @@
   flex-direction: column;
   gap: 14px;
 }
+/* The walkthrough: a line of why before each step, a line of what happened after it. */
+.try-intro {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.try-why {
+  margin: 2px 0 10px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--ink-2);
+  border-left: 2px solid var(--line-2);
+  padding-left: 10px;
+}
+.try-did {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  margin-top: 10px;
+  padding: 8px 11px;
+  border-radius: var(--radius-sm);
+  background: var(--coin-soft);
+  color: var(--coin-ink);
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+.try-did .icon {
+  flex: none;
+  margin-top: 2px;
+}
+.try-rule {
+  margin: 8px 0 0;
+  font-size: 13.5px;
+  color: var(--ink-2);
+}
+
+/* The three amounts that teach the approval policy before a button is pressed. */
+.amounts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+}
+.amount-preset {
+  display: grid;
+  gap: 1px;
+  padding: 8px 14px;
+  text-align: left;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line-2);
+  background: var(--surface);
+  color: var(--ink);
+  cursor: pointer;
+}
+.amount-preset:hover {
+  border-color: var(--coin);
+}
+.amount-preset b {
+  font-size: 15px;
+  font-weight: 700;
+}
+.amount-preset small {
+  font-size: 11.5px;
+  color: var(--ink-3);
+}
+.amount-preset[aria-pressed="true"] {
+  border-color: var(--coin);
+  background: var(--coin-soft);
+}
+.amount-preset[aria-pressed="true"] small {
+  color: var(--coin-ink);
+}
+.amount-other {
+  display: grid;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--ink-2);
+}
+.amount-other input {
+  width: 160px;
+}
+
+/* The real flow line, in the step, rather than a link to it in another tab. */
+.try-flow {
+  margin-top: 12px;
+  padding: 14px 4px 4px;
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  overflow-x: auto;
+}
+
 .try-steps {
   display: grid;
   gap: 12px;
@@ -1580,5 +1673,343 @@
     justify-self: center;
     transform: rotate(90deg);
     margin: 4px 0;
+  }
+}
+
+/* ───────────────────────────────────────────────────────────── The guided demo (/demo)
+   One chapter on screen at a time: what is happening and why on the left, the one thing to press on
+   the right. The live balance and the issuance line sit underneath, so every press moves real
+   numbers in view. */
+.story {
+  padding-top: 6px;
+}
+.story-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 20px;
+  flex-wrap: wrap;
+}
+.story-rail {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 4px;
+  counter-reset: none;
+}
+.story-rail li {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 14px 5px 5px;
+  border-radius: 999px;
+  font: 600 13px/1 var(--font-body);
+  color: var(--ink-3);
+  transition: color 200ms ease, background-color 200ms ease;
+}
+.story-rail li + li::before {
+  content: "";
+  width: 18px;
+  height: 1px;
+  margin-right: 4px;
+  background: var(--line-2);
+}
+.story-dot {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 1px solid var(--line-2);
+  color: var(--ink-3);
+  transition: background-color 200ms ease, border-color 200ms ease, color 200ms ease;
+}
+.story-rail li.done {
+  color: var(--ink-2);
+}
+.story-rail li.done .story-dot {
+  border-color: var(--coin);
+  background: var(--coin);
+  color: var(--on-fill);
+}
+.story-rail li.current {
+  color: var(--ink);
+  background: var(--coin-soft);
+}
+.story-rail li.current .story-dot {
+  border-color: var(--coin);
+  color: var(--coin-ink);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--coin) 18%, transparent);
+}
+
+.story-card {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+  gap: 20px 44px;
+  align-items: start;
+  padding: clamp(20px, 2.6vw, 34px);
+  border-radius: 18px;
+  border: 1px solid color-mix(in srgb, var(--coin) 32%, var(--line));
+  background:
+    radial-gradient(120% 140% at 0% 0%, color-mix(in srgb, var(--coin) 9%, transparent), transparent 55%),
+    var(--surface);
+  box-shadow:
+    var(--shadow),
+    0 24px 60px -34px color-mix(in srgb, var(--coin) 55%, transparent);
+  overflow: hidden;
+}
+/* The green edge that says: this is where you are. */
+.story-card::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 3px;
+  background: linear-gradient(180deg, var(--coin), var(--cash));
+}
+.story-step {
+  margin: 0 0 10px;
+  font: 600 11.5px/1 var(--font-body);
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--coin-ink);
+}
+.story-card h2 {
+  margin: 0;
+  font: 800 clamp(24px, 2.7vw, 36px) / 1.12 var(--font-display);
+  letter-spacing: -0.025em;
+  color: var(--ink);
+}
+.story-lead {
+  margin: 12px 0 0;
+  font-size: clamp(14.5px, 1.15vw, 16.5px);
+  line-height: 1.6;
+  color: var(--ink-2);
+}
+.story-lead b {
+  color: var(--ink);
+}
+.story-do {
+  display: grid;
+  gap: 12px;
+  align-content: start;
+  min-width: 0;
+}
+.story-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.btn.big {
+  padding: 14px 22px;
+  border-radius: 12px;
+  font-size: 16px;
+  font-weight: 700;
+}
+.btn.primary.big {
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--coin) 50%, transparent), 0 10px 30px -10px color-mix(in srgb, var(--coin) 70%, transparent);
+}
+.btn.primary.big:hover:not(:disabled) .icon {
+  transform: translateX(3px);
+}
+.btn.big .icon {
+  transition: transform 160ms ease;
+}
+.story-field {
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+.story-field input {
+  font-size: 16px;
+  padding: 11px 13px;
+}
+.story-choices {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.story-choice {
+  display: grid;
+  gap: 3px;
+  padding: 11px 13px;
+  text-align: left;
+  border-radius: 12px;
+  border: 1px solid var(--line-2);
+  background: var(--surface);
+  color: var(--ink);
+  cursor: pointer;
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+.story-choice:hover:not(:disabled) {
+  border-color: var(--coin);
+}
+.story-choice b {
+  font: 700 18px/1.1 var(--font-display);
+  letter-spacing: -0.01em;
+}
+.story-choice small {
+  font-size: 12px;
+  color: var(--ink-3);
+}
+.story-choice[aria-pressed="true"] {
+  border-color: var(--coin);
+  background: var(--coin-soft);
+}
+.story-choice[aria-pressed="true"] small {
+  color: var(--coin-ink);
+}
+.story-outcome {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  margin: 0;
+  padding: 10px 13px;
+  border-radius: 12px;
+  font-size: 14px;
+  line-height: 1.5;
+  background: var(--coin-soft);
+  color: var(--coin-ink);
+  animation: settle-in 260ms ease-out both;
+}
+.story-outcome.stop {
+  background: var(--danger-soft);
+  color: var(--danger-ink);
+}
+.story-outcome .icon {
+  flex: none;
+  margin-top: 2px;
+}
+.story-outcome .mono {
+  font-size: 12.5px;
+  word-break: break-word;
+}
+.story-count {
+  margin: 0;
+  font-size: 15px;
+  color: var(--ink-2);
+}
+.story-count b {
+  font: 800 22px/1 var(--font-display);
+  color: var(--ink);
+}
+.story-ticks {
+  display: grid;
+  gap: 9px;
+}
+.story-ticks li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 13px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  font-size: 14.5px;
+  color: var(--ink-3);
+  transition: color 240ms ease, border-color 240ms ease, background-color 240ms ease;
+}
+.story-ticks li .icon {
+  opacity: 0.25;
+}
+.story-ticks li.done {
+  color: var(--ink);
+  border-color: color-mix(in srgb, var(--coin) 45%, var(--line));
+  background: var(--coin-soft);
+}
+.story-ticks li.done .icon {
+  opacity: 1;
+  color: var(--coin-ink);
+}
+.story-ticks .mono {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--ink-2);
+}
+.story-cheats {
+  display: grid;
+  gap: 10px;
+}
+.story-cheat {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+}
+.story-doors {
+  display: grid;
+  gap: 8px;
+}
+.story-door {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 2px 11px;
+  align-items: center;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--line-2);
+  color: var(--ink);
+  text-decoration: none;
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+.story-door:hover {
+  border-color: var(--coin);
+  background: var(--coin-soft);
+}
+.story-door .icon {
+  grid-row: span 2;
+  color: var(--coin-ink);
+}
+.story-door b {
+  font-size: 15px;
+}
+.story-door small {
+  font-size: 12.5px;
+  color: var(--ink-2);
+}
+.story-receipts {
+  display: grid;
+  gap: 14px;
+}
+.story-receipts summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--line-2);
+  font: 600 13px/1.2 var(--font-body);
+  color: var(--ink-2);
+  cursor: pointer;
+  list-style: none;
+}
+.story-receipts summary::-webkit-details-marker {
+  display: none;
+}
+.story-receipts summary:hover {
+  border-color: var(--coin);
+  color: var(--ink);
+}
+.story-receipts[open] summary {
+  margin-bottom: 14px;
+}
+.story-receipts[open] > * + * {
+  margin-top: 14px;
+}
+
+@media (max-width: 980px) {
+  .story-card {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .story-rail li {
+    padding-right: 9px;
+    font-size: 12px;
+  }
+  .story-rail li + li::before {
+    display: none;
+  }
+}
+@media (max-width: 560px) {
+  .story-choices {
+    grid-template-columns: minmax(0, 1fr);
   }
 }

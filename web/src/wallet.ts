@@ -83,6 +83,7 @@ const tokenAbi = parseAbi([
   "function balanceOf(address) view returns (uint256)",
   "function nonces(address) view returns (uint256)",
   "function totalSupply() view returns (uint256)",
+  "function attestedReserves() view returns (uint256)",
 ]);
 
 let cached: { url: string; client: PublicClient } | null = null;
@@ -114,6 +115,16 @@ export async function readSupplyCents(ctx: ChainContext): Promise<number> {
     address: ctx.token.address,
     abi: tokenAbi,
     functionName: "totalSupply",
+  });
+  return unitsToCents(units, ctx.token.decimals);
+}
+
+/** The cash the issuer has proven on-chain, read by this browser straight from the contract. */
+export async function readReservesCents(ctx: ChainContext): Promise<number> {
+  const units = await chainClient(ctx).readContract({
+    address: ctx.token.address,
+    abi: tokenAbi,
+    functionName: "attestedReserves",
   });
   return unitsToCents(units, ctx.token.decimals);
 }

@@ -1,22 +1,48 @@
 import { useEffect, useState, type ButtonHTMLAttributes, type ReactNode } from "react";
 import type { Hex } from "../../../../shared/types";
 import type { PublicConfig } from "../../../../shared/api-v1";
-import { bankApi } from "../../api";
+import { ApiFailure, bankApi } from "../../api";
 import { amount, mask, sgd, sgdShort, short, toCents } from "../../format";
 import { Link, trackerHref } from "../../router";
 import { setBankSecret, useBankSecrets } from "../../session";
+import { useFlow, useNow } from "../../useFlow";
 import { createWallet, loadBrowserWallets, saveBrowserWallet, signRedemptionPermit, type BrowserWallet } from "../../wallet";
 import { Icon } from "../../components/Glyphs";
 import { Alert, CopyButton, Pill, StatusPill, useAction, WalletPill } from "../../components/ui";
+import { FlowLine } from "../tracker/FlowLine";
 import type { PartnerLoad } from "./usePartner";
 
 /** Sandbox test money to add: the shortfall for this transfer, rounded up to the next S$1,000. */
 const topUp = (needCents: number, haveCents: number) => Math.max(Math.ceil((needCents - haveCents) / 1_000_00) * 1_000_00, 1_000_00);
 
+/** The tracking link carries the token that lets this browser read the flow. */
+function trackingToken(url: string | null | undefined): string | null {
+  if (!url) return null;
+  try {
+    return new URL(url, window.location.origin).searchParams.get("t");
+  } catch {
+    return null;
+  }
+}
+
 type StepState = "done" | "current" | "later";
 
-/** One of the five steps. The label carries its number; the marker shows done, next or later. */
-function Step({ label, state, children }: { label: string; state: StepState; children: ReactNode }) {
+/**
+ * One of the five steps. Each one carries three things in a fixed order, so a reader always knows
+ * where to look: what to do, what it will cost them in approvals, and what happened when they did it.
+ */
+function Step({
+  label,
+  state,
+  why,
+  children,
+}: {
+  label: string;
+  state: StepState;
+  /** One line, in plain words, on why this step exists at all. Read before acting. */
+  why?: ReactNode;
+  children: ReactNode;
+}) {
   return (
     <li className={`try-step ${state}`} aria-current={state === "current" ? "step" : undefined}>
       <span className="try-marker" aria-hidden="true">
@@ -27,9 +53,20 @@ function Step({ label, state, children }: { label: string; state: StepState; chi
           {label}
           {state === "done" && <span className="sr-only"> (done)</span>}
         </h3>
+        {why && <p className="try-why">{why}</p>}
         {children}
       </div>
     </li>
+  );
+}
+
+/** What the step just did, in the partner's own terms. Shown only once the step is behind them. */
+function Happened({ children }: { children: ReactNode }) {
+  return (
+    <p className="try-did">
+      <Icon name="check" size={14} />
+      <span>{children}</span>
+    </p>
   );
 }
 
@@ -75,6 +112,13 @@ export function TryIt({ load, config }: { load: PartnerLoad; config: PublicConfi
   const bankBase = deposit?.bankBaseUrl ?? config?.bank.baseUrl ?? null;
   const redemption = lastRedemption ? data!.redemptions.find((r) => r.id === lastRedemption) : data!.redemptions.find((r) => wallet && r.walletAddress.toLowerCase() === wallet.address.toLowerCase());
 
+  // The two flows this walkthrough is watching, read live with the token from their own tracking links,
+  // so the line below moves here instead of in another tab.
+  const mintFlow = useFlow(latestMint?.id ?? "", trackingToken(latestMint?.trackingUrl));
+  const redeemFlow = useFlow(redemption?.id ?? "", trackingToken(redemption?.trackingUrl));
+  const running = Boolean((mintFlow.view && mintFlow.view.status !== "completed") || (redeemFlow.view && redeemFlow.view.status !== "completed"));
+  const now = useNow(running);
+
   // The partner's own bank balance, read from the bank with the partner's own secret.
   useEffect(() => {
     if (!secret || !bankBase) {
@@ -97,6 +141,8 @@ export function TryIt({ load, config }: { load: PartnerLoad; config: PublicConfi
       const saved = { address: fresh.address, privateKey: fresh.privateKey, createdAt: new Date().toISOString() };
       setWallets(saveBrowserWallet(partner.id, saved));
       await api.createWallet({ address: fresh.address, label: "Browser test wallet" });
+      setSent(null);
+      setLastRedemption(null);
       reload();
     });
 
@@ -117,32 +163,50 @@ export function TryIt({ load, config }: { load: PartnerLoad; config: PublicConfi
       reload();
     });
 
-  const saveSecret = () => {
-    const s = secretInput.trim();
-    if (!s) return;
-    setBankSecret(partner.bank.accountId, s);
-    setSecretInput("");
-  };
-
-  const shortfall = deposit && bankCents !== null && bankCents < deposit.amountCents ? topUp(deposit.amountCents, bankCents) : null;
-  const fund = () =>
-    act.run("fund", async () => {
-      if (!secret || !bankBase) throw new Error("Paste your sandbox bank secret first.");
-      if (shortfall === null) return;
-      const { account } = await bankApi(bankBase).fund(partner.bank.accountId, secret, shortfall);
-      setBankCents(account.balanceCents);
+  /**
+   * The secret is checked against the bank before it is kept. A wrong one used to be stored quietly,
+   * and the only symptom was a step that could not be finished.
+   */
+  const saveSecret = () =>
+    act.run("secret", async () => {
+      const value = secretInput.trim();
+      if (!value) return;
+      try {
+        const { account } = await bankApi(bankBase ?? undefined).account(partner.bank.accountId, value);
+        setBankCents(account.balanceCents);
+      } catch (error) {
+        if (error instanceof ApiFailure && (error.status === 401 || error.status === 404)) {
+          throw new Error(
+            "The sandbox bank did not accept that secret. It came with your API key, and it is not the API key itself: no vsk_ prefix, just letters and digits.",
+          );
+        }
+        throw error;
+      }
+      setBankSecret(partner.bank.accountId, value);
+      setSecretInput("");
     });
 
-  const transfer = () =>
-    act.run("transfer", async () => {
-      if (!deposit) throw new Error("Create a mint first. It says where to send the money.");
-      if (!secret) throw new Error("Paste your sandbox bank secret first.");
-      const { txn } = await bankApi(deposit.bankBaseUrl).transfer(secret, {
+  /**
+   * One press, because a partner's own bank would be one press. Test money is drawn first if the
+   * account is short, then the transfer goes out quoting the reference the issuer asked for.
+   */
+  const payFromBank = () =>
+    act.run("pay", async () => {
+      if (!deposit) throw new Error("Ask for coins first: the answer says where the money goes.");
+      if (!secret) throw new Error("Add your test bank secret first.");
+      const bank = bankApi(deposit.bankBaseUrl);
+      let have = bankCents ?? (await bank.account(partner.bank.accountId, secret)).account.balanceCents;
+      if (have < deposit.amountCents) {
+        const { account } = await bank.fund(partner.bank.accountId, secret, topUp(deposit.amountCents, have));
+        have = account.balanceCents;
+      }
+      const { txn } = await bank.transfer(secret, {
         fromAccountId: partner.bank.accountId,
         toVirtualAccountNumber: deposit.virtualAccountNumber,
         amountCents: deposit.amountCents,
         reference: deposit.reference,
       });
+      setBankCents(have - deposit.amountCents);
       setSent(txn.id);
       reload();
     });
@@ -162,6 +226,18 @@ export function TryIt({ load, config }: { load: PartnerLoad; config: PublicConfi
 
   const symbol = config?.token.symbol ?? "";
   const busy = act.busy !== null;
+  const autoMax = config?.policy.autoApproveMaxCents ?? 0;
+  const dualMax = config?.policy.dualApprovalThresholdCents ?? 0;
+
+  /** What this amount will ask of a person, said before the button is pressed rather than after. */
+  const approvalNote = (cents: number | null): string => {
+    if (cents === null || !config) return "";
+    if (autoMax > 0 && cents <= autoMax) return "No officer: the written policy rule approves this on its own.";
+    if (dualMax > 0 && cents <= dualMax) return "One officer approves this in the console before any coin exists.";
+    return "Two different officers must approve this. One cannot do it alone.";
+  };
+
+  const presets: number[] = [autoMax > 0 ? autoMax : 1_000_00, dualMax > 0 ? Math.round(dualMax / 2) : 5_000_00, dualMax > 0 ? dualMax * 5 : 50_000_00];
 
   const steps: boolean[] = [
     registered?.status === "active",
@@ -173,22 +249,33 @@ export function TryIt({ load, config }: { load: PartnerLoad; config: PublicConfi
   const current = steps.findIndex((d) => !d);
   const stateOf = (i: number): StepState => (steps[i] ? "done" : i === current ? "current" : "later");
   const mintCents = toCents(mintValue);
-  const autoMax = config?.policy.autoApproveMaxCents ?? 0;
 
   return (
     <div className="dev-stack">
-      <article className="card">
-        <h3>Try it in the browser</h3>
-        <p className="hint">
-          Press the five buttons in order. Each one makes the real call your own system would make, with your API key.
-          Nothing is simulated: the wallet is screened, the bank moves test money, and the coins are created and destroyed
-          on {config?.chain.name ?? "the chain"}.
-        </p>
-        {act.error && <Alert text={act.error} onClose={act.clear} />}
+      <article className="card try-intro">
+        <div>
+          <h3>Try it in the browser</h3>
+          <p className="hint">
+            Five steps, one press each. Every press makes the same call your own system would make, with your API key.
+            Nothing is simulated: the wallet is screened against the sanctions list, the bank moves test money, and the
+            coins are created and destroyed on {config?.chain.name ?? "the chain"}.
+          </p>
+        </div>
+        {wallet && (
+          <button type="button" className="btn ghost small" onClick={makeWallet} disabled={busy}>
+            <Icon name="spark" size={14} />
+            Start over
+          </button>
+        )}
       </article>
+      {act.error && <Alert text={act.error} onClose={act.clear} />}
 
       <ol className="try-steps">
-        <Step label="1. Make a test wallet" state={stateOf(0)}>
+        <Step
+          label="1. Make a test wallet"
+          state={stateOf(0)}
+          why="Coins can only be held by a wallet the issuer has screened. This one is made here, in this browser."
+        >
           {wallet ? (
             <>
               <p className="try-line">
@@ -203,7 +290,13 @@ export function TryIt({ load, config }: { load: PartnerLoad; config: PublicConfi
                   </span>
                 )}
               </p>
-              <p className="fine">Made in this browser. Its private key stays here and is never sent anywhere.</p>
+              {registered?.status === "active" ? (
+                <Happened>
+                  The address was checked against the OFAC sanctions list and cleared. Its private key never left this browser.
+                </Happened>
+              ) : (
+                <p className="fine">Made in this browser. Its private key stays here and is never sent anywhere.</p>
+              )}
               {!registered && (
                 <ApiButton call="POST /v1/wallets" onClick={register} disabled={busy}>
                   {act.busy === "register" ? "Screening…" : "Register the wallet"}
@@ -217,18 +310,31 @@ export function TryIt({ load, config }: { load: PartnerLoad; config: PublicConfi
           )}
         </Step>
 
-        <Step label="2. Ask for coins" state={stateOf(1)}>
-          <div className="fields">
-            <label>
-              Amount (S$)
+        <Step
+          label="2. Ask for coins"
+          state={stateOf(1)}
+          why="Asking creates nothing. It returns where to send the money, and a link that follows the request from here on."
+        >
+          <div className="amounts">
+            {presets.map((cents) => (
+              <button
+                key={cents}
+                type="button"
+                className="amount-preset"
+                aria-pressed={mintCents === cents}
+                onClick={() => setMintValue(amount(cents))}
+                disabled={busy}
+              >
+                <b>{sgdShort(cents)}</b>
+                <small>{cents <= autoMax ? "no officer" : cents <= dualMax ? "one officer" : "two officers"}</small>
+              </button>
+            ))}
+            <label className="amount-other">
+              Or type an amount (S$)
               <input inputMode="decimal" value={mintValue} onChange={(e) => setMintValue(e.target.value)} />
             </label>
           </div>
-          {autoMax > 0 && (
-            <p className="fine">
-              Up to {sgdShort(autoMax)} completes on its own. Above that, a {config?.brand.coinName ?? ""} officer approves it.
-            </p>
-          )}
+          {mintCents !== null && <p className="try-rule">{approvalNote(mintCents)}</p>}
           <div className="actions">
             <ApiButton call="POST /v1/mints" onClick={createMint} disabled={busy || registered?.status !== "active"}>
               {act.busy === "mint" ? "Asking…" : mintCents ? `Ask for ${sgdShort(mintCents)} of coins` : "Ask for coins"}
@@ -236,13 +342,22 @@ export function TryIt({ load, config }: { load: PartnerLoad; config: PublicConfi
             {latestMint && <StatusPill kind="mint" status={latestMint.status} />}
           </div>
           {registered?.status !== "active" && <p className="fine">Make the test wallet first.</p>}
+          {latestMint && (
+            <Happened>
+              Request {latestMint.id} is open and nothing has been created. {approvalNote(latestMint.amountCents)}
+            </Happened>
+          )}
         </Step>
 
-        <Step label="3. Send the money from your bank" state={stateOf(2)}>
+        <Step
+          label="3. Pay from your bank"
+          state={stateOf(2)}
+          why="The money moves first, always. The issuer only acts on a payment its bank has actually received."
+        >
           {secret ? (
             <p className="try-line">
               Test bank account <span className="mono">{partner.bank.accountId}</span>
-              {bankCents !== null && <span className="cash-ink mono">{sgd(bankCents)}</span>}
+              <span className="cash-ink mono">{bankCents === null ? "balance unreadable" : sgd(bankCents)}</span>
               <span className="fine">secret {mask(secret)} kept in this tab</span>
               <button className="btn tiny ghost" onClick={() => setBankSecret(partner.bank.accountId, null)}>
                 Forget
@@ -251,62 +366,75 @@ export function TryIt({ load, config }: { load: PartnerLoad; config: PublicConfi
           ) : (
             <div className="fields">
               <label>
-                Your test bank secret (from your invitation)
-                <input type="password" value={secretInput} onChange={(e) => setSecretInput(e.target.value)} autoComplete="off" />
+                Your test bank secret (it came with your API key)
+                <input
+                  type="password"
+                  value={secretInput}
+                  onChange={(e) => setSecretInput(e.target.value)}
+                  autoComplete="off"
+                  placeholder="letters and digits, not your vsk_… API key"
+                />
               </label>
               <div className="actions">
-                <button className="btn" onClick={saveSecret} disabled={!secretInput.trim()}>
-                  Keep it in this tab
+                <button className="btn" onClick={saveSecret} disabled={busy || !secretInput.trim()}>
+                  {act.busy === "secret" ? "Checking with the bank…" : "Check it and keep it in this tab"}
                 </button>
               </div>
             </div>
           )}
           {deposit ? (
             <p className="hint">
-              Pays <b>{sgd(deposit.amountCents)}</b> to account <span className="mono">{deposit.virtualAccountNumber}</span>{" "}
-              with reference <span className="mono">{deposit.reference}</span>.
+              One press pays <b>{sgd(deposit.amountCents)}</b> to account <span className="mono">{deposit.virtualAccountNumber}</span> quoting{" "}
+              <span className="mono">{deposit.reference}</span>
+              {bankCents !== null && bankCents < deposit.amountCents && <>, drawing the test money it needs first</>}.
             </p>
           ) : (
-            <p className="fine">{latestMint ? "Nothing is waiting for money." : "Ask for coins first. The answer says where to send the money."}</p>
+            <p className="fine">{latestMint ? "Nothing is waiting for money." : "Ask for coins first. The answer says where the money goes."}</p>
           )}
           <div className="actions">
-            <ApiButton call="POST /transfers (test bank)" onClick={transfer} disabled={busy || !deposit || !secret}>
-              {act.busy === "transfer" ? "Sending…" : deposit ? `Send ${sgdShort(deposit.amountCents)} from your bank` : "Send the money from your bank"}
+            <ApiButton call="POST /accounts/:id/sandbox-fund → POST /transfers" onClick={payFromBank} disabled={busy || !deposit || !secret}>
+              {act.busy === "pay" ? "Paying…" : deposit ? `Pay ${sgdShort(deposit.amountCents)} from my bank` : "Pay from my bank"}
             </ApiButton>
-            {secret && shortfall !== null && (
-              <span className="api-btn">
-                <button className="btn" onClick={fund} disabled={busy}>
-                  {act.busy === "fund" ? "Adding…" : `Add ${sgdShort(shortfall)} of test money first`}
-                </button>
-                <code className="api-call">POST /accounts/:id/sandbox-fund</code>
-              </span>
-            )}
           </div>
           {sent && (
-            <p className="result active" role="status">
-              <Icon name="check" size={15} />
-              The bank accepted transfer {sent}. The tracker shows when the issuer receives the bank's signed notice.
-            </p>
+            <Happened>
+              The bank accepted transfer {sent} and signed a notice to the issuer. Watch the next step receive it.
+            </Happened>
           )}
         </Step>
 
-        <Step label="4. Watch it live" state={stateOf(3)}>
-          {latestMint ? (
-            <div className="actions">
-              <span className="api-btn">
-                <Link className="btn primary" href={trackerHref(latestMint.trackingUrl)}>
-                  Open the live tracker <Icon name="arrow" size={14} />
+        <Step
+          label="4. Watch it happen"
+          state={stateOf(3)}
+          why="Each step below lights up only after it has really happened. Nothing here is a mock-up of progress."
+        >
+          {mintFlow.view ? (
+            <>
+              <div className="try-flow">
+                <FlowLine view={mintFlow.view} now={now} />
+              </div>
+              <div className="actions">
+                <StatusPill kind="mint" status={mintFlow.view.status} />
+                <Link className="btn ghost small" href={trackerHref(latestMint!.trackingUrl)}>
+                  Open the full tracker <Icon name="arrow" size={13} />
                 </Link>
-                <code className="api-call">GET /v1/flows/:id</code>
-              </span>
-              <StatusPill kind="mint" status={latestMint.status} />
-            </div>
+              </div>
+              {mintFlow.view.status === "completed" && (
+                <Happened>
+                  The cash is locked in the trust account, proof of it is on the chain, and the coins exist in your wallet.
+                </Happened>
+              )}
+            </>
           ) : (
-            <p className="fine">The live tracker opens here once you have asked for coins.</p>
+            <p className="fine">The live line appears here once you have asked for coins.</p>
           )}
         </Step>
 
-        <Step label="5. Get cash back" state={stateOf(4)}>
+        <Step
+          label="5. Get cash back"
+          state={stateOf(4)}
+          why="Redeeming is the same promise in reverse: the coins are destroyed before the cash is released."
+        >
           <div className="fields">
             <label>
               Amount ({symbol || "coins"})
@@ -317,20 +445,25 @@ export function TryIt({ load, config }: { load: PartnerLoad; config: PublicConfi
             <ApiButton call="POST /v1/redemptions" onClick={redeem} disabled={busy || !wallet || !config || !held || held.balanceCents === 0}>
               {act.busy === "redeem" ? "Signing and sending…" : "Sign and get cash back"}
             </ApiButton>
-            {redemption && (
-              <>
-                <StatusPill kind="redemption" status={redemption.status} />
-                <Link className="btn ghost small" href={trackerHref(redemption.trackingUrl)}>
-                  Live tracker <Icon name="arrow" size={13} />
-                </Link>
-              </>
-            )}
+            {redemption && <StatusPill kind="redemption" status={redemption.status} />}
           </div>
           <p className="fine">
             {!held || held.balanceCents === 0
               ? "The wallet has no coins yet. Finish steps 2 to 4 first."
               : "The wallet signs a permit here in the browser; the issuer collects the coins, destroys them and pays your bank."}
           </p>
+          {redeemFlow.view && (
+            <>
+              <div className="try-flow">
+                <FlowLine view={redeemFlow.view} now={now} />
+              </div>
+              {redeemFlow.view.status === "completed" && (
+                <Happened>
+                  The coins are gone for good and the cash is back in your test bank account. Supply and reserves agree again.
+                </Happened>
+              )}
+            </>
+          )}
         </Step>
       </ol>
     </div>

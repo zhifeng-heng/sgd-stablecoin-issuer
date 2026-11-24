@@ -4,7 +4,9 @@ A working prototype of a Singapore-dollar stablecoin issuer, built so that poten
 
 Working name of the coin: **Vanda** (`VSGD`), after Vanda Miss Joaquim, Singapore's national orchid.
 
-![A live issuance on the flow tracker](docs/issuance-line.png)
+![The front page: a coin struck from light, cash arriving and coins leaving one for one](docs/screens/landing-1440.png)
+
+![The guided demo, waiting for the second officer: the cash is in, and not one new coin exists](docs/screens/demo-approve-1440.png)
 
 ## What it does
 
@@ -41,8 +43,10 @@ Then open:
 
 | Page | Address | For |
 |---|---|---|
-| Start here | http://localhost:5173/start | Customers. The three steps to try it, in plain words |
-| Showroom | http://localhost:5173/ | Pitches. One screen that runs the whole story, no login needed locally |
+| Front page | http://localhost:5173/ | Everyone. What this is, and the doors into it |
+| Guided demo | http://localhost:5173/demo | Pitches and first looks. The whole story, one press at a time: onboard, pay in, approve, mint, cash out, then try to cheat. No login needed locally |
+| Control room | http://localhost:5173/showroom | The bank, the books and the blockchain side by side, with every control on one screen |
+| Start here | http://localhost:5173/start | Invited partners. The three steps to try it, in plain words |
 | Officer console | http://localhost:5173/console | Approvals, partner admin, emergency controls, gas levels |
 | Developer portal | http://localhost:5173/developers | Partners: quickstart with their own values, "Try it" buttons, webhooks, request log |
 | Flow tracker | http://localhost:5173/flows/… | One mint or redemption, live. The link comes back from the API |
@@ -106,7 +110,7 @@ Until the sandbox is hosted, run a guided session on your laptop instead: `npm r
 6. Switch the tracker to the technical view. It shows the partner's original API call, every message between the systems in order, and the webhooks sent back.
 7. Redeem S$20,000. The coins are held, treasury approves, the coins are destroyed, and the cash lands in the partner's bank account.
 
-For a pitch without partners, the showroom page tells the same story on one screen.
+For a pitch without partners, the guided demo tells the same story one press at a time, and plays every officer for you.
 
 ## What is real and what is a sandbox
 

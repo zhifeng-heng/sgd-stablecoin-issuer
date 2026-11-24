@@ -1,0 +1,331 @@
+/*
+  The landing stage. One full-screen scene: the coin (drawn on the canvas by pages/Landing.tsx), the
+  promise in words above it, the way in below it. Every colour is still a token; translucent tints are
+  mixed from the tokens, so the stage follows the theme like every other page.
+*/
+.landing {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--ink);
+  user-select: none;
+}
+.lcanvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.ltop {
+  position: absolute;
+  inset: 0 0 auto 0;
+  z-index: 8;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 18px clamp(18px, 3vw, 40px);
+}
+.lmark {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  font: 800 18px/1 var(--font-display);
+  letter-spacing: -0.01em;
+}
+
+.lhero {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  padding: clamp(64px, 9vh, 96px) 24px clamp(64px, 10vh, 104px);
+  text-align: center;
+  pointer-events: none;
+}
+.lkicker {
+  margin: 0;
+  font: 600 11.5px/1 var(--font-body);
+  letter-spacing: 0.36em;
+  text-transform: uppercase;
+  color: var(--coin-ink);
+  animation: lrise 0.9s 0.1s backwards cubic-bezier(0.2, 0.7, 0.3, 1);
+}
+.ltitle {
+  margin: 16px 0 14px;
+  font: 800 clamp(34px, 5.6vw, 78px) / 1.04 var(--font-display);
+  letter-spacing: -0.035em;
+  color: var(--ink);
+  animation: lrise 0.9s 0.25s backwards cubic-bezier(0.2, 0.7, 0.3, 1);
+}
+:root[data-theme="dark"] .ltitle {
+  text-shadow: 0 0 46px color-mix(in srgb, var(--coin) 30%, transparent);
+}
+.ltitle span {
+  background: linear-gradient(100deg, var(--coin-ink), var(--coin) 28%, var(--cash-ink) 62%, var(--coin-ink));
+  background-size: 220% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: lshimmer 8s linear infinite;
+}
+@keyframes lshimmer {
+  to {
+    background-position: 220% 0;
+  }
+}
+.lsub {
+  margin: 0 auto;
+  max-width: 720px;
+  font-size: clamp(14px, 1.25vw, 16.5px);
+  line-height: 1.55;
+  color: var(--ink-2);
+  animation: lrise 0.9s 0.45s backwards cubic-bezier(0.2, 0.7, 0.3, 1);
+}
+.lbottom {
+  animation: lrise 0.9s 0.7s backwards cubic-bezier(0.2, 0.7, 0.3, 1);
+}
+@keyframes lrise {
+  from {
+    opacity: 0;
+    transform: translateY(24px);
+  }
+}
+
+.lenter {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 16px 36px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--coin);
+  color: var(--on-fill);
+  font: 700 17px/1 var(--font-body);
+  letter-spacing: 0.01em;
+  cursor: pointer;
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--coin) 60%, transparent),
+    0 0 34px color-mix(in srgb, var(--coin) 45%, transparent);
+  transition: transform 0.25s, box-shadow 0.25s;
+  animation: lpulse 2.8s ease-in-out infinite;
+}
+.lenter .icon {
+  transition: transform 0.25s;
+}
+.lenter:hover {
+  transform: translateY(-2px) scale(1.04);
+  box-shadow:
+    0 0 0 1px var(--coin),
+    0 0 60px color-mix(in srgb, var(--coin) 70%, transparent);
+}
+.lenter:hover .icon {
+  transform: translateX(5px);
+}
+@keyframes lpulse {
+  50% {
+    box-shadow:
+      0 0 0 1px color-mix(in srgb, var(--coin) 60%, transparent),
+      0 0 54px color-mix(in srgb, var(--coin) 65%, transparent);
+  }
+}
+.lhint {
+  margin: 14px 0 0;
+  font-size: 12.5px;
+  color: var(--ink-3);
+}
+
+/* The doors in orbit. Positioned every frame by the engine, so only their look lives here. */
+.ldoor {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 15px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--coin) 38%, transparent);
+  background: color-mix(in srgb, var(--surface) 78%, transparent);
+  color: var(--ink);
+  font: 600 13px/1 var(--font-body);
+  white-space: nowrap;
+  cursor: pointer;
+  backdrop-filter: blur(5px);
+  box-shadow: 0 0 20px color-mix(in srgb, var(--coin) 18%, transparent);
+  transition: box-shadow 0.2s, border-color 0.2s, background 0.2s;
+  will-change: transform, opacity;
+  animation: ldoorin 1.2s 1s backwards;
+}
+@keyframes ldoorin {
+  from {
+    opacity: 0;
+  }
+}
+.ldoor:hover,
+.ldoor:focus-visible {
+  border-color: var(--coin);
+  background: var(--surface);
+  box-shadow: 0 0 32px color-mix(in srgb, var(--coin) 45%, transparent);
+}
+.ldoor-icon {
+  display: inline-flex;
+  color: var(--coin-ink);
+}
+.ldoor-blurb {
+  max-width: 0;
+  overflow: hidden;
+  opacity: 0;
+  font-weight: 400;
+  font-size: 12px;
+  color: var(--ink-2);
+  transition: max-width 0.3s, opacity 0.3s, margin-left 0.3s;
+}
+.ldoor:hover .ldoor-blurb,
+.ldoor:focus-visible .ldoor-blurb {
+  max-width: 240px;
+  opacity: 1;
+  margin-left: 4px;
+}
+
+/* Which way the money flows: cash from the left, coins to the right. */
+.lside {
+  position: absolute;
+  top: 55.5%;
+  z-index: 4;
+  display: grid;
+  gap: 5px;
+  font: 500 10.5px/1 var(--font-mono);
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+  transform: translateY(-50%);
+  animation: ldoorin 1.4s 1.2s backwards;
+}
+.lside b {
+  font: 800 22px/1 var(--font-display);
+  letter-spacing: 0;
+}
+.lside-in {
+  left: clamp(18px, 4vw, 64px);
+}
+.lside-in b {
+  color: var(--cash-ink);
+}
+.lside-out {
+  right: clamp(18px, 4vw, 64px);
+  text-align: right;
+}
+.lside-out b {
+  color: var(--coin-ink);
+}
+
+.lfoot {
+  position: absolute;
+  inset: auto 0 16px 0;
+  z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px 10px;
+  padding: 0 16px;
+  font-size: 12px;
+  color: var(--ink-3);
+}
+.lfoot b {
+  font-family: var(--font-mono);
+  font-weight: 500;
+  color: var(--ink);
+}
+.llive {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--coin);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--coin) 22%, transparent);
+}
+.lsep {
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: var(--line-2);
+}
+
+/* The dive: the words fall away while the canvas flies through the coin, then light covers everything. */
+.landing.leaving .lhead,
+.landing.leaving .lbottom,
+.landing.leaving .lfoot,
+.landing.leaving .ltop,
+.landing.leaving .lside {
+  opacity: 0;
+  transform: scale(1.06);
+  transition: opacity 0.45s, transform 1s;
+}
+.landing.leaving .lside {
+  transform: translateY(-50%) scale(1.06);
+}
+.landing.leaving .ldoor {
+  opacity: 0 !important;
+  pointer-events: none;
+  transition: opacity 0.3s;
+}
+.lflash,
+.arriveflash {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(
+    circle at 50% 52%,
+    #fff 0%,
+    color-mix(in srgb, var(--coin) 35%, #fff) 30%,
+    var(--coin) 62%,
+    var(--bg) 100%
+  );
+}
+.lflash {
+  position: absolute;
+  z-index: 9;
+  opacity: 0;
+  transition: opacity 0.4s ease-in;
+}
+.lflash.on {
+  opacity: 1;
+}
+/* The other half of the same movement, played by the page the dive lands on. */
+.arriveflash {
+  z-index: 200;
+  animation: lflashout 0.9s ease forwards;
+}
+@keyframes lflashout {
+  to {
+    opacity: 0;
+  }
+}
+
+@media (max-width: 760px) {
+  /* Two sentences, two lines: never a break in the middle of one. */
+  .ltitle span {
+    display: block;
+  }
+  .lside {
+    display: none;
+  }
+  .ldoor-blurb {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ltitle span,
+  .lenter {
+    animation: none;
+  }
+}

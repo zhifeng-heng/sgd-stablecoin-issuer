@@ -6,7 +6,7 @@ This guide puts the whole sandbox on one small rented server, with real HTTPS, o
 
 | Address (example) | What it is |
 |---|---|
-| `https://app.example.com` | The web app: showroom, officer console (`/console`), developer portal (`/developers`), flow tracker (`/flows/...`) |
+| `https://app.example.com` | The web app: front page, guided demo (`/demo`), control room (`/showroom`), officer console (`/console`), developer portal (`/developers`), flow tracker (`/flows/...`) |
 | `https://api.example.com` | The issuer API. Partners use `https://api.example.com/v1`; the reference is at `/v1/docs` |
 | `https://bank.example.com` | The sandbox bank's API. Partners fund their test accounts and send transfers here |
 

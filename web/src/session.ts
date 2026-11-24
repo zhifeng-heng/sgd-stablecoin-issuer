@@ -90,3 +90,53 @@ export function readPref(key: string): string | null {
 export function writePref(key: string, value: string | null): void {
   writeJson("local", `vanda.pref.${key}`, value);
 }
+
+/* ───────────── Theme ───────────── */
+
+/** Dark unless the viewer chooses otherwise. "system" follows their own setting, and keeps following it. */
+export type ThemeChoice = "light" | "dark" | "system";
+
+const THEME_PREF = "theme";
+const darkMedia = typeof window !== "undefined" && window.matchMedia ? window.matchMedia("(prefers-color-scheme: dark)") : null;
+
+function savedChoice(): ThemeChoice {
+  const saved = readPref(THEME_PREF);
+  return saved === "light" || saved === "dark" || saved === "system" ? saved : "dark";
+}
+
+let themeChoice: ThemeChoice = savedChoice();
+const themeListeners = new Set<() => void>();
+
+/** Resolves the choice and writes it where the CSS can see it: the attribute index.html sets before paint. */
+function applyTheme(): void {
+  const dark = themeChoice === "dark" || (themeChoice === "system" && (darkMedia?.matches ?? false));
+  document.documentElement.dataset.theme = dark ? "dark" : "light";
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", dark ? "#070b0a" : "#ffffff");
+}
+
+darkMedia?.addEventListener("change", () => {
+  if (themeChoice === "system") applyTheme();
+});
+applyTheme();
+
+export function setTheme(choice: ThemeChoice): void {
+  themeChoice = choice;
+  writePref(THEME_PREF, choice);
+  applyTheme();
+  themeListeners.forEach((listener) => listener());
+}
+
+export function useTheme(): ThemeChoice {
+  return useSyncExternalStore(
+    (listener) => {
+      themeListeners.add(listener);
+      return () => themeListeners.delete(listener);
+    },
+    () => themeChoice,
+  );
+}
+
+/** What the viewer is actually looking at right now, whichever way they chose it. */
+export function resolvedTheme(): "light" | "dark" {
+  return document.documentElement.dataset.theme === "dark" ? "dark" : "light";
+}

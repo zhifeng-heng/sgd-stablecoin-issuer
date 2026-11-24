@@ -9,7 +9,7 @@ When you are done you will have three addresses:
 
 | Address | What it is |
 |---|---|
-| `https://vanda-web-production.up.railway.app` | The web app: showroom, start page (`/start`), officer console (`/console`), developer portal (`/developers`), flow tracker (`/flows/...`) |
+| `https://vanda-web-production.up.railway.app` | The web app: front page, guided demo (`/demo`), control room (`/showroom`), start page (`/start`), officer console (`/console`), developer portal (`/developers`), flow tracker (`/flows/...`) |
 | `https://vanda-issuer-production.up.railway.app` | The issuer API. Partners use `/v1`; the reference is at `/v1/docs` |
 | `https://vanda-bank-production.up.railway.app` | The sandbox bank's API. Partners fund test accounts and send transfers here |
 

@@ -32,9 +32,14 @@ const LAST = STATIONS.length - 1;
 /** Centre of station i along the line, in percent. Stations sit in six equal columns. */
 const at = (i: number) => (100 / STATIONS.length) * (i + 0.5);
 
-function latestFlow(state: AppState): Flow | null {
-  const mint = state.mintRequests[0];
-  const redeem = state.redemptions[0];
+/**
+ * The newest flow. With `only` set it is the newest flow of that one customer (null means "a customer
+ * who has no flow yet"), which is how the guided demo keeps the line on its own story.
+ */
+function latestFlow(state: AppState, only?: string | null): Flow | null {
+  if (only === null) return null;
+  const mint = only ? state.mintRequests.find((m) => m.customerId === only) : state.mintRequests[0];
+  const redeem = only ? state.redemptions.find((r) => r.customerId === only) : state.redemptions[0];
   const customer = (id: string) => state.customers.find((c) => c.id === id);
   if (!mint && !redeem) return null;
   if (mint && (!redeem || mint.createdAt >= redeem.createdAt)) {
@@ -485,9 +490,9 @@ function Line({ flow, demo }: { flow: Flow; demo: Demo }) {
   );
 }
 
-export function Stage({ demo }: { demo: Demo }) {
+export function Stage({ demo, customerId }: { demo: Demo; customerId?: string | null }) {
   const state = demo.state!;
-  const flow = latestFlow(state);
+  const flow = latestFlow(state, customerId);
 
   return (
     <section className="stage" aria-label="The issuance line">

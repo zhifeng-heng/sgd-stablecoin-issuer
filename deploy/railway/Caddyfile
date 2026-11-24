@@ -20,7 +20,7 @@
 		X-Frame-Options DENY
 		-Server
 	}
-	@spa path / /start /console /console/* /developers /developers/* /flows/*
+	@spa path / /demo /showroom /start /console /console/* /developers /developers/* /flows/*
 	handle @spa {
 		header Cache-Control "no-cache"
 		rewrite * /index.html

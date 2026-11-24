@@ -15,7 +15,7 @@ export function Orchid({ size = 28, className }: { size?: number; className?: st
 }
 
 const paths: Record<
-  IconName | "check" | "cross" | "bolt" | "eye" | "copy" | "link" | "minus" | "arrow" | "logout" | "plus" | "trash" | "spark",
+  IconName | "check" | "cross" | "bolt" | "eye" | "copy" | "link" | "minus" | "arrow" | "logout" | "plus" | "trash" | "spark" | "sun" | "moon" | "auto",
   string[]
 > = {
   bank: ["M3 9.5 12 4l9 5.5", "M5.5 10v7.5M10 10v7.5M14 10v7.5M18.5 10v7.5", "M3.5 20h17"],
@@ -45,6 +45,9 @@ const paths: Record<
   logout: ["M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4", "M10 16.5 5.5 12 10 7.5", "M5.5 12H15"],
   plus: ["M12 5v14M5 12h14"],
   trash: ["M4.5 7h15", "M9.5 7V4.5h5V7", "M6.5 7l1 12.5h9l1-12.5"],
+  sun: ["M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z", "M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4", "m5.6 5.6 1.7 1.7M16.7 16.7l1.7 1.7M18.4 5.6l-1.7 1.7M7.3 16.7l-1.7 1.7"],
+  moon: ["M20 14.2A8.2 8.2 0 0 1 9.8 4 8.5 8.5 0 1 0 20 14.2Z"],
+  auto: ["M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17Z", "M12 3.5a8.5 8.5 0 0 1 0 17Z"],
   spark: ["M12 3v4M12 17v4M3 12h4M17 12h4", "m6 6 2.5 2.5M15.5 15.5 18 18M18 6l-2.5 2.5M8.5 15.5 6 18"],
 };
 
