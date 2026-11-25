@@ -59,7 +59,7 @@ console.log("Loading demo data: a demo partner and four real flows on the chain 
 const began = Date.now();
 let response;
 try {
-  response = await fetch(`${demo.controlUrl}/seed`, { method: "POST", headers: { "x-reset-token": demo.resetToken }, signal: AbortSignal.timeout(240_000) });
+  response = await fetch(`${demo.controlUrl}/seed`, { method: "POST", headers: { "x-reset-token": demo.resetToken }, signal: AbortSignal.timeout(600_000) });
 } catch {
   fail('the demo is not running. Start it with "npm run demo" first.');
 }

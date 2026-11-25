@@ -65,9 +65,23 @@ The API key and the partner's sandbox bank login are printed once.
 | `npm run e2e` | End-to-end checks against the running stack: 225 locally |
 | `npm run reset` | Empties the running demo and starts it from zero, without stopping it: every partner, payment and coin goes, logins stay. Add `-- --demo-data` to load demo data straight after. The **Reset data** button in the web app's top bar does the same, and asks which you want |
 | `npm run seed` | Loads demo data into the running demo: a demo partner, Tidewell Payments Pte. Ltd., with a screened wallet and four real flows (S$1,000 issued by policy, S$5,000 issued by the treasury officer, S$500 redeemed, S$50,000 paid and waiting for two officers). The partner portal's one-click sign-in does the same and signs you in. With `-- --issuer <url>` and `PRESENTER_CODE` set, it loads a hosted copy instead (DEPLOY.md, step 14) |
-| `npm run rehearse` | Runs the stack the way it will run on Base Sepolia (different chain id, 200 ms blocks, 2 confirmations, separate keys) on your laptop |
+| `npm run demo:testnet` | The same app on your laptop, but on the real Base Sepolia chain with a hosted copy's settings (staff logins, the presenter code typed once), as the deployed copy runs. Needs the three steps below it first. `DEMO_CHAIN=testnet npm run demo` is the same; `DEMO_CHAIN=local`, or no `DEMO_CHAIN`, is the local chain. Its books and logins are kept between runs and apart from the local demo's |
 | `npm run keys:new` | Makes six fresh signing keys for Base Sepolia and prints the addresses to fund |
+| `npm run keys:spread` | Shares test ETH from whichever key has it to the other five, so a faucet only has to fill one address |
 | `npm run deploy:testnet` | Deploys the contract to Base Sepolia, and publishes its source on the explorer if an API key is set |
+
+### On the real Base Sepolia chain, still on your laptop
+
+The deployed copy runs on Base Sepolia, a public test chain where every transaction shows on [sepolia.basescan.org](https://sepolia.basescan.org). To rehearse exactly that before deploying, run the app here against the same chain with the same settings:
+
+1. `npm run keys:new`: six signing keys in `.env.testnet` (secret, gitignored). It prints their addresses.
+2. Put an RPC address in `.env.testnet` (`RPC_URL=`, from a free provider account such as Alchemy, Base Sepolia network). It contains a key: never share it.
+3. Send test ETH from a faucet to **one** of the six addresses, then `npm run keys:spread` shares it out. 0.001 ETH is plenty: deploying costs about 0.000013 ETH and a mint about 0.000003 ETH (Base Sepolia, November 2026).
+4. `npm run deploy:testnet`, then `npm run demo:testnet`, then `npm run seed` once for the demo data.
+
+What is different from the local chain: each step waits for two confirmations of two-second blocks (measured on Base Sepolia: coins reach the partner's wallet about 4 s after the officer approves), there is no Reset button (a public chain cannot be emptied; a new contract from `npm run deploy:testnet` gets new, empty books), and it signs in like a hosted copy: open the `/#presenter=...` link the terminal prints once for one-click sign-in. The books, logins and presenter code are kept between runs (`.testnet-secrets.json`, gitignored). `npm run demo` goes back to the local chain, whose books are separate.
+
+One contract, one issuer: when the server goes live, give it its own keys and contract (DEPLOY.md), or stop the laptop copy first. Two issuers sending from the same keys would trip over each other.
 
 ## Put it on the internet
 
@@ -141,7 +155,7 @@ services/bank/     Sandbox reserve bank: accounts, virtual accounts, transfers, 
 contracts/         FiatStablecoin.sol, tests, deploy script.
 shared/            types.ts and api-v1.ts: the contract that all three sides build against.
 deploy/            Dockerfiles, docker-compose, Caddy (automatic HTTPS), Postgres setup.
-scripts/           demo, rehearse, e2e, keys, testnet deploy, partner creation.
+scripts/           demo (local chain or Base Sepolia), e2e, keys, testnet deploy, partner creation.
 config/token.json  Coin name, symbol and issuer name.
 ```
 
@@ -196,7 +210,7 @@ The contract refuses to create coins beyond the last proof of cash, or when that
 
 ## Known limits
 
-- **Not run on the real Base Sepolia yet.** Everything for it was rehearsed on a local chain configured the same way. Nor have real HTTPS certificates or explorer source publishing been exercised.
+- **Base Sepolia from a laptop only.** The app has run on the real Base Sepolia from a laptop (`npm run demo:testnet`: faucet ETH, an Alchemy RPC, a deployed contract, real mints). Not yet from a server on the internet: real HTTPS certificates and explorer source publishing have not been exercised.
 - **The six signing keys sit in the server's settings file.** Anyone with access to the server can read them. Fine for a test network, never for real money.
 - **Webhook signing secrets are stored as plain text.** They have to be, to sign each message.
 - **Single server only.** Rate limiting is per server process, so it would not hold across several servers.

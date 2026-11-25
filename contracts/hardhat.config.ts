@@ -12,7 +12,7 @@ const blockTimeMs = Number(process.env.HARDHAT_BLOCK_TIME_MS ?? 2000);
 /**
  * The local node is chain 31337. Giving it another id (HARDHAT_CHAIN_ID) turns it into a stand-in
  * for a foreign chain, which is how the testnet configuration (RPC_URL, CHAIN_ID, one key per
- * role from env, no dev keys) can be rehearsed without a public network.
+ * role from env, no dev keys) can be tried without a public network.
  */
 const localChainId = Number(process.env.HARDHAT_CHAIN_ID ?? 31337);
 

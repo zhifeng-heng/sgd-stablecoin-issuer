@@ -11,10 +11,12 @@
  * Modes:
  *   npm run demo            local devnet (chain 31337, a block every 2 s), presenter mode ON so the
  *                           guided demo works without logins; staff logins are printed as well.
- *   npm run rehearse        a stand-in for a public chain, still on this machine: chain id 31338,
- *                           200 ms blocks, 2 confirmations per step, six freshly generated role keys
- *                           (funded from the node's faucet account by real transfers), hosted-style
- *                           settings (presenter mode off, staff logins required, CORS limited).
+ *   npm run demo:testnet    (or DEMO_CHAIN=testnet npm run demo) the real public test chain in
+ *                           .env.testnet (Base Sepolia by default), with a hosted copy's settings:
+ *                           presenter mode off, staff logins, the presenter code typed once. The
+ *                           contract comes from "npm run deploy:testnet"; the books and every secret
+ *                           are kept between runs (a public chain cannot be emptied), apart from the
+ *                           local demo's. DEMO_CHAIN=local, or no DEMO_CHAIN, is the local devnet above.
  *   CHAIN_ID=... RPC_URL=... npm run demo
  *                           an existing chain, with one private key per role in the environment
  *                           (ADMIN_PRIVATE_KEY, MASTER_MINTER_PRIVATE_KEY, MINTER_PRIVATE_KEY,
@@ -36,7 +38,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import http from "node:http";
 import { demoPartnerStillThere, loadDemoData, savedDemoPartner } from "./demo-data.mjs";
-import { createRequire } from "node:module";
+import { readEnvFile } from "./env-file.mjs";
 import net from "node:net";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -45,19 +47,50 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const at = (...parts) => path.join(root, ...parts);
 
 const LOCAL_CHAIN_ID = 31337;
-const REHEARSAL_CHAIN_ID = 31338;
-const rehearse = process.argv.includes("--rehearse") || process.env.REHEARSE === "1";
-const chainId = rehearse ? REHEARSAL_CHAIN_ID : Number(process.env.CHAIN_ID ?? LOCAL_CHAIN_ID);
+// "npm run rehearse" (a local stand-in for a public chain, chain 31338) was retired once the real Base
+// Sepolia could be used from here: say so rather than quietly starting the local chain instead.
+if (process.argv.includes("--rehearse") || process.env.REHEARSE === "1") {
+  console.error('The rehearsal (chain 31338) is retired. For a hosted copy\'s settings on a real public chain, use "npm run demo:testnet"; for the local chain, "npm run demo".');
+  process.exit(1);
+}
+
+/*
+ * Which chain: DEMO_CHAIN=local (the default) runs a Hardhat devnet here; DEMO_CHAIN=testnet (or
+ * --testnet) uses the public test chain and keys in .env.testnet. The environment overrides the file.
+ */
+const demoChain = (process.argv.includes("--testnet") ? "testnet" : process.env.DEMO_CHAIN || "local").trim().toLowerCase();
+if (!["local", "testnet"].includes(demoChain)) {
+  console.error(`DEMO_CHAIN must be "local" (a Hardhat chain on this computer) or "testnet" (the chain in .env.testnet), not "${demoChain}".`);
+  process.exit(1);
+}
+const testnet = demoChain === "testnet";
+const testnetFile = testnet ? readEnvFile(path.join(root, ".env.testnet")) : {};
+const fromTestnet = (name) => process.env[name] || testnetFile[name] || "";
+
+const chainId = testnet ? Number(fromTestnet("CHAIN_ID") || 84532) : Number(process.env.CHAIN_ID ?? LOCAL_CHAIN_ID);
 const isLocal = chainId === LOCAL_CHAIN_ID;
-/** We run the node ourselves for the local devnet and for the rehearsal. */
-const ownNode = isLocal || rehearse;
+/** We run the node ourselves for the local devnet. */
+const ownNode = isLocal;
 const PORTS = { rpc: 8545, issuer: 4000, bank: 4100, web: 5173, control: 4900 };
-const rpcUrl = ownNode ? `http://127.0.0.1:${PORTS.rpc}` : process.env.RPC_URL;
+const rpcUrl = ownNode ? `http://127.0.0.1:${PORTS.rpc}` : testnet ? fromTestnet("RPC_URL") : process.env.RPC_URL;
+/** What browsers are told to read the chain with. A provider's URL carries its key, so on a public chain they get the keyless public endpoint. */
+const PUBLIC_RPC = { 84532: "https://sepolia.base.org", 11155111: "https://rpc.sepolia.org" };
+const publicRpcUrl = process.env.PUBLIC_RPC_URL || (testnet ? fromTestnet("PUBLIC_RPC_URL") || PUBLIC_RPC[chainId] : "") || rpcUrl;
+/** For the terminal: a provider's URL without its key. */
+const rpcShown = (() => {
+  try {
+    return ownNode ? rpcUrl : new URL(rpcUrl).host;
+  } catch {
+    return "(no RPC_URL)";
+  }
+})();
 const issuerUrl = `http://localhost:${PORTS.issuer}`;
 const bankUrl = `http://localhost:${PORTS.bank}`;
 const webUrl = `http://localhost:${PORTS.web}`;
 const controlUrl = `http://127.0.0.1:${PORTS.control}`;
-const presenterMode = !rehearse;
+const presenterMode = !testnet;
+/** Settings as on a hosted copy: staff logins, presenter mode off, CORS limited to the web app. */
+const hostedStyle = testnet;
 const verbose = process.env.VERBOSE === "1";
 
 /* ───────────── Output ───────────── */
@@ -246,7 +279,7 @@ const secret = (bytes = 24) => crypto.randomBytes(bytes).toString("hex");
 const password = () => crypto.randomBytes(15).toString("base64url"); // 20 characters
 const bin = (pkg, name) => at(pkg, "node_modules", ".bin", name);
 
-/* ───────────── Rehearsal: role keys of our own, funded by real transfers ───────────── */
+/* ───────────── The six role keys, by the name each is given in the environment ───────────── */
 
 const ROLE_ENV = {
   admin: "ADMIN_PRIVATE_KEY",
@@ -257,41 +290,30 @@ const ROLE_ENV = {
   attestor: "ATTESTOR_PRIVATE_KEY",
 };
 
-/**
- * Six fresh keys in .env.rehearsal (0600; the chain is new every run, so are the keys), each sent
- * 10 test ETH from the node's first account in an ordinary signed transfer, as a faucet would.
- */
-async function rehearsalKeys() {
-  const require = createRequire(at("services", "issuer", "package.json"));
-  const { createWalletClient, createPublicClient, defineChain, http, parseEther } = require("viem");
-  const { generatePrivateKey, privateKeyToAccount, mnemonicToAccount } = require("viem/accounts");
-  const keys = Object.fromEntries(Object.values(ROLE_ENV).map((name) => [name, generatePrivateKey()]));
-  const file = at(".env.rehearsal");
-  fs.writeFileSync(
-    file,
-    `# Written by "npm run rehearse" for the local stand-in chain ${REHEARSAL_CHAIN_ID}. Worthless anywhere else.\n` +
-      Object.entries(keys).map(([k, v]) => `${k}=${v}`).join("\n") +
-      "\n",
-    { mode: 0o600 },
-  );
-  fs.chmodSync(file, 0o600);
-
-  const chain = defineChain({ id: REHEARSAL_CHAIN_ID, name: "rehearsal", nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 }, rpcUrls: { default: { http: [rpcUrl] } } });
-  const faucet = mnemonicToAccount("test test test test test test test test test test test junk", { addressIndex: 0 });
-  const wallet = createWalletClient({ account: faucet, chain, transport: http(rpcUrl) });
-  const client = createPublicClient({ chain, transport: http(rpcUrl), pollingInterval: 100 });
-  for (const [name, key] of Object.entries(keys)) {
-    const to = privateKeyToAccount(key).address;
-    const hash = await wallet.sendTransaction({ to, value: parseEther("10") });
-    await client.waitForTransactionReceipt({ hash });
-    say("dev", `funded ${name.replace("_PRIVATE_KEY", "").toLowerCase()} key ${to} with 10 test ETH (tx ${hash.slice(0, 12)}…)`);
-  }
-  return keys;
-}
-
 /* ───────────── The half that holds the data: chain, contract, bank, issuer ───────────── */
 
 const deploymentFile = at("contracts", "deployments", `${chainId}.json`);
+
+/**
+ * Where the bank's and the issuer's books live. The local chains' are wiped at every start, so they
+ * share one place. A public chain's books must last as long as its contract, so each contract gets
+ * its own folder: a new contract (npm run deploy:testnet) starts on empty books and the old ones are
+ * kept, never mixed with the new.
+ */
+function dataDirs() {
+  if (!testnet) return { bank: at("services", "bank", "data"), issuer: at("services", "issuer", "data"), env: {} };
+  const address = JSON.parse(fs.readFileSync(deploymentFile, "utf8")).address.toLowerCase();
+  const folder = `chain-${chainId}-${address.slice(2, 10)}`;
+  const dirs = { bank: at("services", "bank", "data", folder), issuer: at("services", "issuer", "data", folder) };
+  return {
+    ...dirs,
+    env: {
+      bank: { BANK_DATA_DIR: dirs.bank },
+      // The sanctions list is the same for every chain: one download, shared.
+      issuer: { ISSUER_DATA_DIR: dirs.issuer, SANCTIONS_CACHE_DIR: at("services", "issuer", "data", "sanctions") },
+    },
+  };
+}
 /** Stopped in this order on a reset: whatever depends on another goes first. */
 const BACKEND = ["issuer", "bank", "chain"];
 
@@ -310,7 +332,12 @@ async function bootBackend({ secrets, staffUsers, fresh }) {
     if (ownNode) fs.rmSync(deploymentFile, { force: true });
     say("dev", "local databases wiped (fresh contract, fresh books)");
   } else {
-    say("dev", `keeping existing deployment and databases for chain ${chainId} (set REDEPLOY=1 to start over)`);
+    say(
+      "dev",
+      testnet
+        ? `keeping the books for this contract on chain ${chainId} (a new contract from "npm run deploy:testnet" gets new ones)`
+        : `keeping existing deployment and databases for chain ${chainId} (set REDEPLOY=1 to start over)`,
+    );
   }
 
   /* 1. Chain */
@@ -319,32 +346,29 @@ async function bootBackend({ secrets, staffUsers, fresh }) {
       cwd: at("contracts"),
       env: {
         HARDHAT_INTERVAL_MINING: "1",
-        ...(rehearse ? { HARDHAT_CHAIN_ID: String(REHEARSAL_CHAIN_ID), HARDHAT_BLOCK_TIME_MS: "200" } : {}),
       },
       filter: chainLogFilter(),
     });
     await waitFor("the Hardhat node", async () => Number(await rpc("eth_chainId")) === chainId);
-    say("dev", `Hardhat node up at ${rpcUrl} (chain ${chainId}, one block every ${rehearse ? "200 milliseconds" : "2 seconds"})`);
+    say("dev", `Hardhat node up at ${rpcUrl} (chain ${chainId}, one block every 2 seconds)`);
   } else {
     const reported = Number(await rpc("eth_chainId"));
     if (reported !== chainId) throw new Error(`RPC_URL is chain ${reported}, but CHAIN_ID says ${chainId}.`);
-    say("dev", `using chain ${chainId} at ${rpcUrl}`);
+    say("dev", `using chain ${chainId} at ${rpcShown}`);
   }
 
   /* 2. Keys and contract */
-  const roleKeys = rehearse ? await rehearsalKeys() : {};
-  const chainEnv = rehearse
-    ? {
-        CHAIN_ID: String(chainId),
-        RPC_URL: rpcUrl,
-        CHAIN_NAME: `Rehearsal chain ${REHEARSAL_CHAIN_ID} (local stand-in for a public L2)`,
-        BLOCK_TIME_SECONDS: "0.2",
-        CONFIRMATIONS: "2",
-        CHAIN_POLL_MS: "500",
-        LOG_CHUNK_BLOCKS: process.env.LOG_CHUNK_BLOCKS ?? "50",
-        ...roleKeys,
-      }
+  // The public test chain: the keys, RPC and any other setting in .env.testnet (LOG_CHUNK_BLOCKS,
+  // CHAIN_POLL_MS, ...), the environment winning. The explorer key is for deploy:testnet only.
+  const testnetEnv = testnet
+    ? Object.fromEntries(
+        [...new Set([...Object.keys(testnetFile), ...Object.values(ROLE_ENV)])]
+          .filter((name) => name !== "ETHERSCAN_API_KEY")
+          .map((name) => [name, fromTestnet(name)])
+          .filter(([, value]) => value !== ""),
+      )
     : {};
+  const chainEnv = testnet ? { ...testnetEnv, CHAIN_ID: String(chainId), RPC_URL: rpcUrl } : {};
   if (fresh) {
     await runToCompletion("deploy", bin("contracts", "hardhat"), ["run", "scripts/deploy.ts", "--network", isLocal ? "localhost" : "target"], {
       cwd: at("contracts"),
@@ -354,9 +378,10 @@ async function bootBackend({ secrets, staffUsers, fresh }) {
   const deployment = JSON.parse(fs.readFileSync(deploymentFile, "utf8"));
   say("dev", `${deployment.token.symbol} contract at ${deployment.address} (block ${deployment.deploymentBlock})`);
 
-  const modeEnv = rehearse
+  const modeEnv = hostedStyle
     ? { HOSTED: "1", HOST: "localhost", CORS_ORIGINS: webUrl, DEMO_PRESENTER_MODE: "0" }
     : { DEMO_PRESENTER_MODE: "1" };
+  const dirs = dataDirs();
 
   /* 3. Sandbox bank */
   start("bank", bin("services/bank", "tsx"), ["src/server.ts"], {
@@ -366,6 +391,7 @@ async function bootBackend({ secrets, staffUsers, fresh }) {
       PORT: String(PORTS.bank),
       BANK_API_KEY: secrets.bankApiKey,
       BANK_WEBHOOK_SECRET: secrets.bankWebhookSecret,
+      ...dirs.env.bank,
       DATABASE_URL: process.env.BANK_DATABASE_URL ?? process.env.DATABASE_URL ?? "",
     },
   });
@@ -380,9 +406,10 @@ async function bootBackend({ secrets, staffUsers, fresh }) {
       PORT: String(PORTS.issuer),
       CHAIN_ID: String(chainId),
       // ISSUER_RPC_URL lets the issuer reach the node through something else (e.g. a rate-limiting
-      // proxy, to rehearse a provider's limits) while the browser keeps the direct URL.
+      // proxy, to try a provider's limits) while the browser keeps the direct URL.
       RPC_URL: process.env.ISSUER_RPC_URL ?? rpcUrl,
-      PUBLIC_RPC_URL: process.env.PUBLIC_RPC_URL ?? rpcUrl,
+      PUBLIC_RPC_URL: publicRpcUrl,
+      ...dirs.env.issuer,
       BANK_URL: bankUrl,
       PUBLIC_BANK_URL: bankUrl,
       PUBLIC_WEB_URL: webUrl,
@@ -438,10 +465,6 @@ async function resetData(run) {
   say("dev", "");
 }
 
-/**
- * The demo partner and its history (scripts/demo-data.mjs). Asked for twice, it signs in to the one
- * already there instead of making another.
- */
 /**
  * The demo partner that is there now, or null: the one this run loaded, or one saved in the issuer's
  * presenter kit by "npm run seed -- --issuer", so the two ways of loading never make a second one.
@@ -518,10 +541,11 @@ function startControl(run) {
     if (given.length !== expected.length || !crypto.timingSafeEqual(given, expected)) {
       return send(403, { error: "forbidden", message: "That token does not belong to this run of npm run demo." });
     }
-    if (!ownNode) {
+    // Demo data is API calls, fine on any chain. Emptying everything needs a chain we can empty.
+    if (!ownNode && route === "POST /reset") {
       return send(409, {
         error: "not_resettable",
-        message: `This stack runs on an external chain (${chainId}); demo data and resets are for a local chain only.`,
+        message: `This stack runs on chain ${chainId}, a public chain, which cannot be emptied. To start over, deploy a new contract (npm run deploy:testnet) and start again: the books follow the contract.`,
       });
     }
 
@@ -558,6 +582,17 @@ async function main() {
       throw new Error(`${pkg} is not installed. Run "npm run setup" first.`);
     }
   }
+  if (testnet) {
+    // Everything the public chain needs, checked before anything starts, each with what to do about it.
+    if (!fs.existsSync(at(".env.testnet")) && !process.env.ADMIN_PRIVATE_KEY) {
+      throw new Error('DEMO_CHAIN=testnet needs .env.testnet. Make it with "npm run keys:new", then see the steps it prints.');
+    }
+    if (!rpcUrl) throw new Error("RPC_URL is empty in .env.testnet. Put your provider's HTTPS URL for the chain there (DEPLOY.md, step 3).");
+    if (!fs.existsSync(deploymentFile)) {
+      throw new Error(`There is no contract on chain ${chainId} yet. Fund the keys ("npm run keys:spread" shares one funded key out), then run "npm run deploy:testnet".`);
+    }
+    if (process.env.REDEPLOY === "1") throw new Error('On a public chain, deploy with "npm run deploy:testnet" (it checks the keys\' gas first), then start again.');
+  }
   if (!ownNode && !rpcUrl) throw new Error(`CHAIN_ID is ${chainId}: RPC_URL must be set too.`);
 
   const webInstalled = fs.existsSync(at("web", "node_modules"));
@@ -572,14 +607,14 @@ async function main() {
     if (await portInUse(port)) throw new Error(`Port ${port} (${what}) is already in use. Stop whatever is listening there and try again.`);
   }
 
-  const freshDeployment = ownNode || process.env.REDEPLOY === "1" || !fs.existsSync(deploymentFile);
+  const freshDeployment = !testnet && (ownNode || process.env.REDEPLOY === "1" || !fs.existsSync(deploymentFile));
 
-  const staffUsers = [
+  let staffUsers = [
     { username: "treasury", displayName: "Treasury user", roles: ["treasury"], password: password() },
     { username: "compliance", displayName: "Compliance user", roles: ["compliance"], password: password() },
     { username: "admin", displayName: "Admin user", roles: ["admin"], password: password() },
   ];
-  const secrets = {
+  let secrets = {
     bankApiKey: secret(),
     bankWebhookSecret: secret(),
     trackingSecret: secret(32),
@@ -588,9 +623,26 @@ async function main() {
     presenterCode: secret(),
     resetToken: secret(),
   };
+  /*
+   * On a public chain the books outlive this run, so the secrets they depend on must too: the
+   * presenter code seals the saved demo partner, the tracking secret signs links already handed out.
+   * Kept in .testnet-secrets.json (mode 0600, gitignored) and reused; delete it for new ones.
+   */
+  if (testnet) {
+    const kept = at(".testnet-secrets.json");
+    const saved = fs.existsSync(kept) ? JSON.parse(fs.readFileSync(kept, "utf8")) : null;
+    if (saved?.secrets?.presenterCode && Array.isArray(saved.staffUsers)) {
+      ({ secrets, staffUsers } = saved);
+      say("dev", "reusing this chain's logins and secrets from .testnet-secrets.json");
+    } else {
+      fs.writeFileSync(kept, JSON.stringify({ createdAt: new Date().toISOString(), secrets, staffUsers }, null, 2) + "\n", { mode: 0o600 });
+      say("dev", "new logins and secrets for this chain, kept in .testnet-secrets.json (readable only by you)");
+    }
+    fs.chmodSync(kept, 0o600);
+  }
   const demoEnv = {
     createdAt: new Date().toISOString(),
-    mode: rehearse ? "rehearsal" : isLocal ? "local" : "external-chain",
+    mode: testnet ? "testnet" : isLocal ? "local" : "external-chain",
     presenterMode,
     chainId,
     rpcUrl,
@@ -618,8 +670,8 @@ async function main() {
         VITE_PRESENTER_MODE: presenterMode ? "1" : "0",
         VITE_APPROVER_TOKENS: JSON.stringify(secrets.approverTokens),
         VITE_ADMIN_TOKEN: secrets.adminToken ?? "",
-        // The sign-in page's one-click logins. A rehearsal runs like a hosted copy, where the presenter
-        // types the code once (or opens the presenter link below), so the web app is not given it.
+        // The sign-in page's one-click logins. On the test chain it runs like a hosted copy, where the
+        // presenter types the code once (or opens the presenter link below), so the web app is not given it.
         VITE_PRESENTER_CODE: presenterMode ? secrets.presenterCode : "",
         // Only a chain this script runs can be emptied, so only then does the app offer a Reset button.
         VITE_RESET_URL: ownNode ? controlUrl : "",
@@ -629,10 +681,15 @@ async function main() {
   }
 
   say("dev", "");
-  say("dev", `Stack is up${rehearse ? " (rehearsal: public-chain settings on a local node)" : ""}.`);
+  say("dev", `Stack is up${testnet ? " on the public test chain, with a hosted copy's settings" : ""}.`);
   say("dev", `  Issuer API    ${issuerUrl}   (partner API docs: ${issuerUrl}/v1/docs)`);
   say("dev", `  Sandbox bank  ${bankUrl}`);
-  say("dev", `  Chain RPC     ${rpcUrl}   (chain ${chainId})`);
+  say("dev", `  Chain RPC     ${rpcShown}   (chain ${chainId}${publicRpcUrl !== rpcUrl ? `; browsers read ${publicRpcUrl}` : ""})`);
+  if (testnet) {
+    const deployment = JSON.parse(fs.readFileSync(deploymentFile, "utf8"));
+    const explorer = { 84532: "https://sepolia.basescan.org", 11155111: "https://sepolia.etherscan.io" }[chainId];
+    say("dev", `  Contract      ${deployment.address}${explorer ? `   ${explorer}/address/${deployment.address}` : ""}`);
+  }
   say("dev", webInstalled ? `  Web app       ${webUrl}   (start here; the guided demo is at ${webUrl}/demo)` : "  Web app       not started (web/node_modules not found)");
   say("dev", `  Presenter mode ${presenterMode ? "ON: the guided demo and the issuer console's overview work without logins" : "off: officers and admins log in"}`);
   say("dev", "");
@@ -644,6 +701,11 @@ async function main() {
   say("dev", '  Create a partner:  npm run partner:create -- --name "Example Pte Ltd" --country SG');
   if (ownNode) say("dev", '  Start clean:       the Reset button in the web app\'s top bar, or "npm run reset" (logins stay the same)');
   if (ownNode) say("dev", '  Demo data:         "npm run seed", or "Start with demo data" when resetting, or "Use the demo partner" in the partner portal');
+  if (testnet) {
+    say("dev", '  Demo data:         "npm run seed" (once: the books and the partner stay, as on a hosted copy)');
+    say("dev", '  No Reset button:   a public chain cannot be emptied. "npm run deploy:testnet" makes a new contract; the next start opens empty books for it.');
+    say("dev", '  Local chain again: "npm run demo" (or DEMO_CHAIN=local). Its books are separate from these.');
+  }
   say("dev", '  Verify with        "npm run e2e" in another terminal. Ctrl+C stops everything.');
   say("dev", "");
 }

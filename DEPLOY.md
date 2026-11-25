@@ -12,7 +12,7 @@ This guide puts the whole sandbox on one small rented server, with real HTTPS, o
 
 Nothing here costs money except the server (about US$5-12 a month). Test ETH, the RPC provider's free tier and the certificates are free.
 
-> **Status of this guide.** Every piece was run on a local machine: the containers (with a real Postgres), Caddy, the deploy script, and the full end-to-end test against a local chain with chain id 31338, 200 ms blocks and two confirmations. A run on the real Base Sepolia network, with real faucet ETH and a real RPC provider, has **not** been done yet. Expect to be the first.
+> **Status of this guide.** Every piece was run on a local machine: the containers (with a real Postgres), Caddy, the deploy script, and the full end-to-end test against a local stand-in chain with two confirmations per step. The app has also run on the real Base Sepolia network from a laptop (25 November 2026: faucet ETH, an Alchemy RPC, `npm run deploy:testnet`, demo data and live mints; see the README). What has **not** been done yet is this guide end to end on a rented server, with real HTTPS certificates. Expect to be the first.
 
 You need two machines:
 
@@ -110,7 +110,7 @@ From your computer (replace the address):
 
 ```bash
 rsync -av --exclude node_modules --exclude 'services/*/data' --exclude .demo-env.json \
-  --exclude .env.testnet --exclude .env.rehearsal \
+  --exclude .env.testnet --exclude .testnet-secrets.json \
   ./ root@<server-ip>:/opt/vanda/
 ```
 

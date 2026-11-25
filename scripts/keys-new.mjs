@@ -20,7 +20,11 @@ const { generatePrivateKey, privateKeyToAccount } = require("viem/accounts");
 const file = path.join(root, ".env.testnet");
 const force = process.argv.includes("--force");
 
-/** Test ETH to send each key on Base Sepolia, with what it pays for. Gas there costs fractions of a cent. */
+/**
+ * Each key's share of the test ETH, with what it pays for: the split "npm run keys:spread" follows,
+ * scaled to whatever there is. Gas on Base Sepolia is tiny (deploying about 0.000013 ETH, a mint's
+ * transactions about 0.000003 ETH, measured November 2026), so a tenth of these is plenty.
+ */
 const ROLES = [
   { role: "admin", env: "ADMIN_PRIVATE_KEY", eth: "0.02", why: "deploys the contract (one large transaction)" },
   { role: "masterMinter", env: "MASTER_MINTER_PRIVATE_KEY", eth: "0.01", why: "sets the minter's allowance" },
@@ -48,6 +52,10 @@ const lines = [
   "CHAIN_ID=84532",
   "RPC_URL=",
   "ETHERSCAN_API_KEY=",
+  "# Free RPC plans (Alchemy's included) read chain logs 10 blocks at a time.",
+  "LOG_CHUNK_BLOCKS=10",
+  "# A key below this balance shows as low in the console (0.00005 ETH, still dozens of transactions).",
+  "LOW_GAS_WEI=50000000000000",
   ...generated.map((g) => `${g.env}=${g.key}`),
   "",
 ];
@@ -61,7 +69,7 @@ console.log("Send Base Sepolia test ETH to each address:\n");
 for (const g of generated) {
   console.log(`  ${g.role.padEnd(13)} ${g.address}   ${g.eth.padStart(5)} ETH   ${g.why}`);
 }
-console.log(`\n  Total about ${total.toFixed(2)} test ETH. A key below 0.005 ETH is shown as low in the console.`);
-console.log("\nFaucets usually give 0.05-0.1 ETH a day to one address. Fill one address from a faucet, then send");
-console.log("the rest on from a wallet such as MetaMask (add the Base Sepolia network, chain id 84532).");
-console.log("Then put an RPC URL in .env.testnet and run: npm run deploy:testnet");
+console.log(`\n  That split asks for ${total.toFixed(2)} ETH, but any total from 0.001 ETH runs the deploy and a demo day:`);
+console.log("  gas on Base Sepolia costs about 0.000013 ETH to deploy and 0.000003 ETH per mint.");
+console.log("\nSend test ETH from a faucet to just one of the addresses above (the admin's, say), put an RPC URL in");
+console.log(".env.testnet, then run: npm run keys:spread   (it shares the ETH out by that split), then: npm run deploy:testnet");

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * End-to-end verification against the running stack ("npm run demo" or "npm run rehearse" in another
+ * End-to-end verification against the running stack ("npm run demo" or "npm run demo:testnet" in another
  * terminal).
  *
  * Everything goes through the public HTTP APIs of the issuer and the sandbox bank, the live
@@ -9,7 +9,9 @@
  *
  * Sections 0-11 are the showroom checks. Sections 12 onwards exercise the partner API.
  * In presenter mode (npm run demo) the showroom sections use the presenter tokens, as the showroom
- * does; otherwise (npm run rehearse) they use staff logins.
+ * does; otherwise (npm run demo:testnet) they use staff logins. On the test chain run it on a fresh
+ * contract (npm run deploy:testnet, then start again): it expects empty books, and leaves its test
+ * partners behind.
  * The mint-intent expiry checks need a short TTL: start the stack with MINT_INTENT_TTL_SECONDS=30.
  */
 import crypto from "node:crypto";
@@ -619,7 +621,7 @@ async function main() {
     check("presenter mode: /api/state is readable without a login (the showroom)", anonymousState.status === 200);
     const presenterState = await call(ISSUER, "GET", "/api/state", { headers: { "x-admin-token": demoEnv.adminToken } });
     check("presenter mode: /api/state accepts the x-admin-token", presenterState.status === 200);
-    skip("a non-staff /api/state call is refused", "only outside presenter mode; run the e2e against `npm run rehearse` for this check");
+    skip("a non-staff /api/state call is refused", "only outside presenter mode; run the e2e against `npm run demo:testnet` (on a fresh contract) for this check");
   } else {
     check("a non-staff /api/state call is refused (outside presenter mode)", anonymousState.status === 401 && anonymousState.json.error === "unauthorized", anonymousState.text);
     const anonymousStream = openStream(`${ISSUER}/api/events/stream`, () => {});
