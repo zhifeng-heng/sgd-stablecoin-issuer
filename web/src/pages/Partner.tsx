@@ -326,7 +326,8 @@ export function PartnerPage() {
       <header className="page-head portal-head">
         <div>
           <h1>Partner portal</h1>
-          <p className="lead">
+          {/* Plain, as the issuer console's and the guided demo's line under the title. */}
+          <p>
             Try the {config?.brand.coinName ?? "Vanda"} Singapore-dollar coin: turn test dollars into coins and back, and
             watch every step live.
           </p>

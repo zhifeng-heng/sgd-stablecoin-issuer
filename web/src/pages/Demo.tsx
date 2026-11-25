@@ -607,6 +607,16 @@ function Story({ demo }: { demo: Demo }) {
   );
 }
 
+/** The page's title and one line, as the issuer console and the partner portal have. */
+function DemoHead() {
+  return (
+    <header className="page-head">
+      <h1>Guided demo</h1>
+      <p>The whole story, one press at a time: a partner joins, pays in cash, receives coins and cashes out.</p>
+    </header>
+  );
+}
+
 function StoryPage({ auth }: { auth: Auth }) {
   const demo = useDemo(auth);
   const coin = demo.state?.config.brand.coinName;
@@ -616,6 +626,7 @@ function StoryPage({ auth }: { auth: Auth }) {
   return (
     <div className="app">
       <Nav />
+      <DemoHead />
       {demo.state ? (
         <Story demo={demo} />
       ) : (
@@ -637,6 +648,7 @@ export function DemoPage() {
     return (
       <div className="app">
         <Nav />
+        <DemoHead />
         <LoginForm title="Sign in to run the guided demo" why="The guided demo acts as the issuer: it onboards a partner and approves payments. That needs a staff login." />
       </div>
     );

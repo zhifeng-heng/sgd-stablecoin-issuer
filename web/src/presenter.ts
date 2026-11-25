@@ -49,6 +49,17 @@ function fromLink(): string {
 }
 
 let code = PRESENTER_CODE || fromLink() || stored();
+
+// A presenter link opened on the page already showing (only the part after # changed) does not reload it.
+if (typeof window !== "undefined") {
+  window.addEventListener("hashchange", () => {
+    const given = fromLink();
+    if (given && given !== code) {
+      code = given;
+      void load();
+    }
+  });
+}
 let kit: PresenterKit | null = null;
 let loading = code !== "";
 const listeners = new Set<() => void>();
