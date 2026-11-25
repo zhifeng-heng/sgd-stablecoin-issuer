@@ -214,7 +214,12 @@ export class Customers {
 
   /* ───────────── Showroom onboarding ───────────── */
 
-  async create(body: CreateCustomerBody): Promise<Customer> {
+  /**
+   * `storyId`: a guided-demo story the customer belongs to, written with the row. `onCreated` runs
+   * once the row exists and before screening starts, so a story's live stream can follow the new
+   * customer's screening events (story.ts).
+   */
+  async create(body: CreateCustomerBody, options: { storyId?: string; onCreated?: (id: string) => void } = {}): Promise<Customer> {
     // Fail closed: without a sanctions list nobody is onboarded.
     if (!this.app.sanctions.loaded) throw new SanctionsUnavailableError();
     const walletAddress = parseWalletAddress(body.walletAddress);
@@ -230,9 +235,9 @@ export class Customers {
     try {
       customer = await this.app.bus.transaction(async (uow) => {
         await uow.q.query(
-          `INSERT INTO customers (id, legal_name, country, wallet_address, bank_account_id, status, created_via)
-           VALUES ($1, $2, $3, $4, $5, 'screening', 'showroom')`,
-          [id, body.legalName, body.country, walletAddress, body.bankAccountId],
+          `INSERT INTO customers (id, legal_name, country, wallet_address, bank_account_id, status, created_via, story_id)
+           VALUES ($1, $2, $3, $4, $5, 'screening', 'showroom', $6)`,
+          [id, body.legalName, body.country, walletAddress, body.bankAccountId, options.storyId ?? null],
         );
         await uow.q.query(
           "INSERT INTO customer_wallets (customer_id, address, status) VALUES ($1, $2, 'screening')",
@@ -249,6 +254,7 @@ export class Customers {
       throw error;
     }
 
+    options.onCreated?.(id);
     this.kickScreening(id);
     return customer;
   }

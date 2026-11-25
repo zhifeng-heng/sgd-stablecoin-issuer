@@ -162,18 +162,23 @@ export const errorText = (e: unknown) => (e instanceof Error ? e.message : Strin
 
 /* ───────────────────────── Staff and presenter auth ───────────────────────── */
 
-/** How a page proves who it is to the issuer's internal API. */
-export type Auth = { kind: "staff"; token: string } | { kind: "presenter" };
+/**
+ * How a page proves who it is to the issuer's internal API: an officer's login, the local presenter,
+ * or a guided-demo story (no login; power over its own partners only, key null until it has one).
+ */
+export type Auth = { kind: "staff"; token: string } | { kind: "presenter" } | { kind: "story"; key: string | null };
 
 type Purpose = "read" | "admin" | { approver: string };
 
 function authHeaders(auth: Auth, purpose: Purpose): Record<string, string> {
   if (auth.kind === "staff") return { authorization: `Bearer ${auth.token}` };
+  if (auth.kind === "story") return auth.key ? { "x-story-key": auth.key } : {};
   if (typeof purpose === "object") return { "x-approver-token": APPROVER_TOKENS[purpose.approver] ?? "" };
   return ADMIN_TOKEN ? { "x-admin-token": ADMIN_TOKEN } : {};
 }
 
-export const authKey = (auth: Auth) => (auth.kind === "staff" ? `staff:${auth.token}` : "presenter");
+export const authKey = (auth: Auth) =>
+  auth.kind === "staff" ? `staff:${auth.token}` : auth.kind === "story" ? `story:${auth.key ?? "new"}` : "presenter";
 
 export interface ApprovalQueue {
   mints: MintRequest[];
@@ -192,23 +197,27 @@ export function issuerApi(auth: Auth) {
   };
   const post = <T>(path: string, json: unknown, purpose: Purpose) => send<T>(path, purpose, { method: "POST", json });
 
-  // With a staff login the approver comes from the session. In presenter mode the old body is kept.
+  // With a staff login the approver comes from the session. The presenter and a guided-demo story
+  // name the officer they act as in the body.
   const approverBody = (approverId: string | undefined, extra: Record<string, unknown> = {}) =>
-    auth.kind === "presenter" && approverId ? { approverId, ...extra } : extra;
+    auth.kind !== "staff" && approverId ? { approverId, ...extra } : extra;
   const approverPurpose = (approverId: string | undefined): Purpose =>
     auth.kind === "presenter" && approverId ? { approver: approverId } : "read";
 
   return {
     auth,
     streamUrl: (since: number) =>
-      `${STREAM_URL}/api/events/stream?since=${since}` +
-      (auth.kind === "staff" ? `&access_token=${encodeURIComponent(auth.token)}` : ""),
+      auth.kind === "story"
+        ? `${STREAM_URL}/api/story/stream?since=${since}` + (auth.key ? `&story=${encodeURIComponent(auth.key)}` : "")
+        : `${STREAM_URL}/api/events/stream?since=${since}` + (auth.kind === "staff" ? `&access_token=${encodeURIComponent(auth.token)}` : ""),
 
-    state: () => send<AppState>("/api/state", "read"),
+    // A story sees the issuer-wide totals and only its own partners (services/issuer/src/story.ts).
+    state: () => send<AppState>(auth.kind === "story" ? "/api/story/state" : "/api/state", "read"),
     me: () => send<{ user: StaffUser }>("/api/auth/me", "read"),
     logout: () => post<{ ok: true }>("/api/auth/logout", {}, "read"),
 
-    createCustomer: (body: CreateCustomerBody) => post<{ customer: Customer }>("/api/customers", body, "admin"),
+    /** With no story key yet, the answer carries a new one, once: keep it (session.ts) to go on. */
+    createCustomer: (body: CreateCustomerBody) => post<{ customer: Customer; storyKey?: string }>("/api/customers", body, "admin"),
     sampleListedWallet: () => send<{ address: Hex; listedName: string }>("/api/sanctions/sample-listed-wallet", "read"),
     redeem: (body: CreateRedemptionBody) => post<{ redemption: Redemption }>("/api/redemptions", body, "admin"),
 

@@ -265,7 +265,7 @@ export function LandingPage() {
     setMode(next);
   };
   const { config } = usePublicConfig();
-  const coinName = config?.brand.coinName ?? "Vanda";
+  const coinName = config?.brand.coinName ?? "VandaCoin";
   const symbol = config?.token.symbol ?? "VSGD";
 
   useEffect(() => {

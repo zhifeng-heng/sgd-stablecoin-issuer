@@ -1,16 +1,17 @@
 #!/usr/bin/env node
 /**
- * npm run railway:vars [-- --rotate NAME[,NAME]] [--staff-users FILE] [--env-file FILE] [--dry-run]
+ * npm run railway:vars [-- --env-file .env.railway] [--rotate NAME[,NAME]] [--staff-users FILE] [--dry-run]
  *
- * Puts the stack's secrets into the Railway project that this working copy is linked to, so that
- * .railway/railway.ts can leave every one of them as preserve() and hold no secret itself.
+ * Puts the hosted copy's settings and secrets into the Railway project this working copy is linked
+ * to, from one file: .env.railway, in the same layout and under the same names as every other
+ * environment's file (scripts/env-secrets.mjs). .railway/railway.ts can then leave each of them as
+ * preserve() and hold no secret itself.
  *
- * From files, so nothing secret is typed on a command line or kept in shell history:
- *   .env.testnet        (npm run keys:new)  the six *_PRIVATE_KEY values and RPC_URL
- *   .staff-users.json   officer and admin logins (copy deploy/aws/staff-users.example.json)
- * Generated here, once (re-runs keep them):
- *   BANK_API_KEY, BANK_WEBHOOK_SECRET, TRACKING_SECRET.
- *   --rotate BANK_API_KEY makes a new one; DEPLOY-RAILWAY.md says what each rotation costs.
+ *   From the file: the six *_PRIVATE_KEY values, RPC_URL, LOG_CHUNK_BLOCKS, LOW_GAS_WEI, and the
+ *   logins and service secrets STAFF_USERS, PRESENTER_CODE, BANK_API_KEY, BANK_WEBHOOK_SECRET,
+ *   TRACKING_SECRET. Whichever of those last five the file lacks is made first and written into it,
+ *   so this laptop always holds a copy of what Railway has. --rotate NAME makes one afresh (DEPLOY-
+ *   RAILWAY.md says what each rotation costs). --staff-users FILE takes the logins from a JSON file instead.
  *
  * Every value is written through the Railway CLI's standard input (`railway variable set NAME
  * --stdin`), never as a command-line argument, so no value appears in the process list. Values
@@ -20,11 +21,11 @@
  * Needs: the Railway CLI, logged in (`railway login`) and linked (`railway link`).
  */
 import { spawnSync } from "node:child_process";
-import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { readEnvFile } from "../env-file.mjs";
+import { GENERATED, ensureSecrets, staffUsersOf } from "../env-secrets.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 
@@ -36,19 +37,15 @@ const ROLE_KEYS = [
   "COMPLIANCE_PRIVATE_KEY",
   "ATTESTOR_PRIVATE_KEY",
 ];
-const hex = (bytes) => () => crypto.randomBytes(bytes).toString("hex");
-/** Generated secrets: 32 random bytes each (64 hex characters; TRACKING_SECRET needs 32+). */
-const GENERATED = {
-  BANK_API_KEY: hex(32),
-  BANK_WEBHOOK_SECRET: hex(32),
-  TRACKING_SECRET: hex(32),
-};
 /** Which service gets which name. The two shared ones go to both: they are one secret between them. */
 const TARGETS = {
   BANK_API_KEY: ["issuer", "bank"],
   BANK_WEBHOOK_SECRET: ["issuer", "bank"],
   TRACKING_SECRET: ["issuer"],
   STAFF_USERS: ["issuer"],
+  PRESENTER_CODE: ["issuer"],
+  LOG_CHUNK_BLOCKS: ["issuer"],
+  LOW_GAS_WEI: ["issuer"],
   RPC_URL: ["issuer"],
   ...Object.fromEntries(ROLE_KEYS.map((name) => [name, ["issuer"]])),
 };
@@ -62,8 +59,8 @@ function fail(message) {
 function parseArgs() {
   const out = {
     rotate: [],
-    staffUsers: path.join(root, ".staff-users.json"),
-    envFile: path.join(root, ".env.testnet"),
+    staffUsers: null,
+    envFile: path.join(root, ".env.railway"),
     dryRun: false,
   };
   const argv = process.argv.slice(2);
@@ -115,19 +112,7 @@ function checkValue(name, value) {
 }
 
 /** Same rules as the issuer applies in hosted mode (services/issuer/src/config.ts), checked before upload. */
-function readStaffUsers(file) {
-  if (!fs.existsSync(file)) {
-    fail(`${path.relative(root, file)} not found. Copy deploy/aws/staff-users.example.json there, set real names and passwords (12+ characters), and chmod 600 it.`);
-  }
-  if ((fs.statSync(file).mode & 0o077) !== 0) {
-    console.warn(`railway:vars: warning: ${path.relative(root, file)} is readable by others; run chmod 600 on it.`);
-  }
-  let users;
-  try {
-    users = JSON.parse(fs.readFileSync(file, "utf8"));
-  } catch {
-    fail(`${path.relative(root, file)} is not valid JSON.`);
-  }
+function readStaffUsers(users) {
   if (!Array.isArray(users) || users.length === 0) fail("the staff users file must be a JSON array with at least one user.");
   const seen = new Set();
   for (const u of users) {
@@ -156,25 +141,41 @@ function main() {
   // Fails with the CLI's own message if this working copy is not linked to a project.
   railway(["status"]);
 
-  const testnetFile = options.envFile;
-  if (!fs.existsSync(testnetFile)) {
-    fail(`no ${path.relative(root, testnetFile)}. Run "npm run keys:new" and "npm run deploy:testnet" first (DEPLOY-RAILWAY.md, step 2).`);
+  const envFile = options.envFile;
+  const fileName = path.relative(root, envFile);
+  if (!fs.existsSync(envFile)) {
+    fail(`no ${fileName}. Run "npm run keys:new -- --file ${fileName}" and "npm run deploy:testnet -- --env-file ${fileName}" first (DEPLOY-RAILWAY.md, step 2).`);
   }
-  const testnet = readEnvFile(testnetFile);
+  // The logins and service secrets the file lacks are made now and kept in it (never in a dry run).
+  const { values: testnet, made } = options.dryRun ? { values: readEnvFile(envFile), made: [] } : ensureSecrets(envFile, { rotate: options.rotate });
+  if (made.length) console.log(`Made and kept in ${fileName}: ${made.join(", ")}`);
 
   const fromFiles = {};
   for (const name of ROLE_KEYS) {
-    if (!/^0x[0-9a-fA-F]{64}$/.test(testnet[name] ?? "")) fail(`${name} in .env.testnet is missing or not a 32-byte hex key.`);
+    if (!/^0x[0-9a-fA-F]{64}$/.test(testnet[name] ?? "")) fail(`${name} in the keys file is missing or not a 32-byte hex key.`);
     fromFiles[name] = testnet[name];
   }
   if (new Set(ROLE_KEYS.map((n) => fromFiles[n].toLowerCase())).size !== ROLE_KEYS.length) {
-    fail("two of the role keys in .env.testnet are the same.");
+    fail("two of the role keys in the keys file are the same.");
   }
   if (!/^https:\/\/\S+$/.test(testnet.RPC_URL ?? "")) {
-    fail("RPC_URL in .env.testnet must be your provider's https:// URL (DEPLOY-RAILWAY.md, step 2).");
+    fail(`RPC_URL in ${fileName} must be your provider's https:// URL (DEPLOY-RAILWAY.md, step 2).`);
   }
   fromFiles.RPC_URL = testnet.RPC_URL;
-  fromFiles.STAFF_USERS = readStaffUsers(options.staffUsers);
+  const users = options.staffUsers ? JSON.parse(fs.readFileSync(options.staffUsers, "utf8")) : staffUsersOf(testnet, fileName);
+  fromFiles.STAFF_USERS = readStaffUsers(users);
+  for (const name of ["PRESENTER_CODE", "BANK_API_KEY", "BANK_WEBHOOK_SECRET", "TRACKING_SECRET"]) {
+    if (!testnet[name]) fail(`${name} is missing from ${fileName}: run this without --dry-run once to make it.`);
+    fromFiles[name] = testnet[name];
+  }
+  if (fromFiles.PRESENTER_CODE.length < 24) fail("PRESENTER_CODE must be at least 24 characters (openssl rand -hex 24).");
+  if (fromFiles.TRACKING_SECRET.length < 32) fail("TRACKING_SECRET must be at least 32 characters.");
+  for (const name of ["LOG_CHUNK_BLOCKS", "LOW_GAS_WEI"]) {
+    if (testnet[name]) {
+      if (!/^\d+$/.test(testnet[name])) fail(`${name} must be a whole number.`);
+      fromFiles[name] = testnet[name];
+    }
+  }
 
   const services = [...new Set(Object.values(TARGETS).flat())];
   const existing = Object.fromEntries(services.map((name) => [name, existingNames(name)]));
@@ -184,11 +185,7 @@ function main() {
   for (const [name, value] of Object.entries(fromFiles)) {
     plan.push({ name, value, action: TARGETS[name].every((s) => existing[s].has(name)) ? "updated" : "created" });
   }
-  for (const [name, make] of Object.entries(GENERATED)) {
-    if (options.rotate.includes(name)) plan.push({ name, value: make(), action: "rotated" });
-    else if (TARGETS[name].every((s) => existing[s].has(name))) plan.push({ name, value: null, action: "kept (already set)" });
-    else plan.push({ name, value: make(), action: "created (generated)" });
-  }
+  for (const item of plan) if (options.rotate.includes(item.name)) item.action = "rotated";
   for (const item of plan) if (item.value !== null) checkValue(item.name, item.value);
 
   console.log(`Railway variables${options.dryRun ? " (dry run: nothing written)" : ""}:`);

@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /**
- * npm run keys:spread [-- --dry-run]
+ * npm run keys:spread [-- --dry-run] [-- --env-file .env.railway]
  *
- * Shares test ETH out among the six role keys in .env.testnet, so a faucet only has to fill one
+ * Shares test ETH out among the six role keys in .env.testnet (or the file --env-file names), so a faucet only has to fill one
  * address. The key holding the most sends each other key what it lacks of its share. Shares follow
  * how busy each key is (the same split "npm run keys:new" prints), scaled down when there is less in
  * total than that asks for. No private key is printed.
@@ -46,10 +46,11 @@ function fail(message) {
   process.exit(1);
 }
 
-const file = path.join(root, ".env.testnet");
-if (!fs.existsSync(file)) fail('no .env.testnet found. Run "npm run keys:new" first.');
+const cli = process.argv.slice(2);
+const file = path.resolve(root, cli.includes("--env-file") ? cli[cli.indexOf("--env-file") + 1] ?? "" : ".env.testnet");
+if (!fs.existsSync(file)) fail(`no ${path.basename(file)} found. Run "npm run keys:new" first.`);
 const env = { ...readEnvFile(file), ...Object.fromEntries(Object.entries(process.env).filter(([, v]) => v)) };
-if (!env.RPC_URL) fail("RPC_URL is empty in .env.testnet. Put your provider's HTTPS URL there first.");
+if (!env.RPC_URL) fail(`RPC_URL is empty in ${path.basename(file)}. Put your provider's HTTPS URL there first.`);
 const chainId = Number(env.CHAIN_ID || 84532);
 const dryRun = process.argv.includes("--dry-run");
 

@@ -1,4 +1,5 @@
 import type { DemoPartner } from "./api";
+import { resumeAutoSignIn } from "./presenter";
 import { setBankSecret, setPartnerKey } from "./session";
 import { saveBrowserWallet } from "./wallet";
 
@@ -9,5 +10,6 @@ import { saveBrowserWallet } from "./wallet";
 export function adoptDemoPartner(partner: DemoPartner): void {
   saveBrowserWallet(partner.partnerId, partner.wallet);
   setBankSecret(partner.bankAccountId, partner.bankSecret);
+  resumeAutoSignIn("partner");
   setPartnerKey(partner.apiKey);
 }

@@ -250,7 +250,9 @@ docker compose up -d --build
 
 ## 14. Presenting from the hosted copy (optional)
 
-Whoever presents the demo can hold one code instead of every staff password and the demo partner's key. It is off until you set it.
+The **guided demo** (`/demo`) needs nothing: anyone who opens it can run the whole story, with no login and no code. Each run gets its own key, kept in that browser, which reaches only the partners that run onboarded: it approves their payments as each officer in turn (recorded as "Treasury officer (guided demo)"), freezes their wallets, and sees the issuer's totals plus only its own partners. It cannot touch anyone else's partner, payment or wallet, and it cannot pause the coin. New runs are limited to 6 a minute per address (`RATE_LIMIT_STORIES_PER_IP_PER_MINUTE`), since each one spends a little of the issuer's test ETH.
+
+For the **issuer console and the partner portal**, whoever presents can hold one code instead of every staff password and the demo partner's key. It is off until you set it.
 
 1. **Set the code.** On the server, in `deploy/.env`:
    ```bash
@@ -263,7 +265,7 @@ Whoever presents the demo can hold one code instead of every staff password and 
    ```
    It creates Tidewell Payments Pte. Ltd. through the same APIs a partner uses, runs four real flows on the chain (one is left waiting for two officers) and saves the partner's credentials in the issuer, sealed with the code. It needs no password and no key. Running it again does nothing while that partner still works.
 3. **Unlock your browser.** Open `https://app.example.com/#presenter=<the code>` once, or press **Presenting? Use the presenter code** on any sign-in page and paste it. The part after `#` is never sent to a server. That browser now has:
-   - one button per staff login on the issuer console's sign-in, and one for the demo partner on the partner portal's;
+   - automatic sign-in: the issuer console opens as the treasury officer, a tab that needs another role switches to it, and the partner portal opens as the demo partner. Signing out stops that in the tab until the next sign-in;
    - **Switch to …** on an approval that needs another officer;
    - **Side by side** in the top bar, which opens the partner's screen and the issuer's as two windows, each signed in. Allow pop-ups for the site the first time.
 

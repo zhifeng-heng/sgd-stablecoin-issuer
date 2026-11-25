@@ -3,7 +3,12 @@
  * npm run deploy:testnet
  *
  * Deploys the token to a public testnet (Base Sepolia by default) with the six role keys in
- * .env.testnet (from `npm run keys:new`), writes contracts/deployments/<chainId>.json, and, when
+ * .env.testnet (from `npm run keys:new`), or in the file `--env-file` names, and writes the record:
+ *  - for .env.testnet, the laptop's own contract: contracts/deployments/laptop/<chainId>.json
+ *    (gitignored; npm run demo:testnet reads it);
+ *  - for any other file (.env.railway, the hosted copy's keys): contracts/deployments/<chainId>.json,
+ *    which is committed, because a hosted copy is built from the repository.
+ * Two copies never share a contract or its keys. When
  * ETHERSCAN_API_KEY is set, verifies the source on the block explorer with @nomicfoundation/hardhat-verify.
  * Verification is optional: the deployment works without it.
  *
@@ -33,7 +38,10 @@ const ROLE_ENV = {
 };
 const EXPLORERS = { 84532: "https://sepolia.basescan.org", 11155111: "https://sepolia.etherscan.io" };
 
-const fileEnv = readEnvFile(path.join(root, ".env.testnet"));
+const args = process.argv.slice(2);
+const envFile = path.resolve(root, args.includes("--env-file") ? args[args.indexOf("--env-file") + 1] ?? "" : ".env.testnet");
+const forLaptop = path.basename(envFile) === ".env.testnet";
+const fileEnv = readEnvFile(envFile);
 const env = { ...fileEnv, ...Object.fromEntries(Object.entries(process.env).filter(([, v]) => v !== undefined && v !== "")) };
 env.CHAIN_ID ||= "84532";
 
@@ -50,10 +58,10 @@ function run(command, args, options) {
 }
 
 async function main() {
-  if (!fs.existsSync(path.join(root, ".env.testnet")) && !process.env.ADMIN_PRIVATE_KEY) {
-    fail('no .env.testnet found. Run "npm run keys:new" first, fund the addresses, and set RPC_URL in it.');
+  if (!fs.existsSync(envFile) && !process.env.ADMIN_PRIVATE_KEY) {
+    fail(`no ${path.basename(envFile)} found. Run "npm run keys:new" first, fund the addresses, and set RPC_URL in it.`);
   }
-  if (!env.RPC_URL) fail("RPC_URL is empty. Put your provider's HTTPS URL for the chain in .env.testnet (see DEPLOY.md).");
+  if (!env.RPC_URL) fail(`RPC_URL is empty. Put your provider's HTTPS URL for the chain in ${path.basename(envFile)} (see DEPLOY.md).`);
   const chainId = Number(env.CHAIN_ID);
   if (chainId === 31337) fail("CHAIN_ID 31337 is the local devnet; use npm run demo for that.");
 
@@ -73,12 +81,14 @@ async function main() {
     if (balances[role] === 0n) fail(`the ${role} key has no ETH; it sends a transaction during the deployment. Fund it first.`);
   }
 
-  const hardhatEnv = { ...process.env, ...env, CHAIN_ID: String(chainId) };
+  const deploymentFile = forLaptop
+    ? path.join(root, "contracts", "deployments", "laptop", `${chainId}.json`)
+    : path.join(root, "contracts", "deployments", `${chainId}.json`);
+  const hardhatEnv = { ...process.env, ...env, CHAIN_ID: String(chainId), DEPLOYMENT_FILE: deploymentFile };
   const hardhat = path.join(root, "contracts", "node_modules", ".bin", "hardhat");
   const code = await run(hardhat, ["run", "scripts/deploy.ts", "--network", "target"], { cwd: path.join(root, "contracts"), env: hardhatEnv });
   if (code !== 0) fail("the deployment failed (see above).");
 
-  const deploymentFile = path.join(root, "contracts", "deployments", `${chainId}.json`);
   const deployment = JSON.parse(fs.readFileSync(deploymentFile, "utf8"));
   const explorer = EXPLORERS[chainId];
   console.log(`\nDeployed ${deployment.token.symbol} at ${deployment.address} (block ${deployment.deploymentBlock}).`);

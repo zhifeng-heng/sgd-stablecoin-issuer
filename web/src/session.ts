@@ -82,6 +82,16 @@ export const setBankSecret = (accountId: string, secret: string | null) => {
 };
 export const useBankSecrets = () => useSyncExternalStore(bankSecrets.subscribe, bankSecrets.get);
 
+/* ───────────── Guided-demo story (no login) ───────────── */
+
+/**
+ * The key of this browser's guided-demo story: power over the partners it onboarded, nothing else
+ * (services/issuer/src/story.ts). Kept on this device, so a reload carries on with the same story.
+ */
+const storyKey = storedValue<string>("local", "vanda.story.key.v1", (k) => typeof k === "string" && k.startsWith("vst_"));
+export const setStoryKey = (k: string | null) => storyKey.set(k);
+export const useStoryKey = () => useSyncExternalStore(storyKey.subscribe, storyKey.get);
+
 /* ───────────── Small per-viewer preferences ───────────── */
 
 export function readPref(key: string): string | null {
@@ -205,7 +215,7 @@ export function resolvedTheme(): "light" | "dark" {
  * (sessions lived in the wiped database). The theme and other preferences stay.
  */
 export function forgetRunData(): void {
-  const local = ["vanda.demo.identities.v1", "vanda.portal.wallets.v1", "vanda.pref.story.customer"];
+  const local = ["vanda.demo.identities.v1", "vanda.portal.wallets.v1", "vanda.pref.story.customer", "vanda.story.key.v1"];
   const session = ["vanda.staff.v1", "vanda.partner.key.v1", "vanda.partner.bank.v1"];
   try {
     for (const key of local) localStorage.removeItem(key);

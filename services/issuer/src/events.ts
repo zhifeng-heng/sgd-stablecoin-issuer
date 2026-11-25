@@ -61,6 +61,22 @@ function partnerFromData(type: PersistedEventType, data: unknown): string | null
   }
 }
 
+/** Issuer-wide events with no partner that a guided-demo story may see: all public on the chain. */
+export const STORY_SHARED_TYPES = [
+  "recon.completed",
+  "attestation.confirmed",
+  "guard.unbacked_mint.rejected",
+  "control.paused",
+  "control.unpaused",
+  "control.allowance.set",
+] as const;
+
+/** Whether a story sees an event: its own partners', a shared issuer-wide one, or a new block. */
+export function storySees(event: DemoEvent, meta: EventMeta, partnerIds: ReadonlySet<string>): boolean {
+  if (meta.partnerId) return partnerIds.has(meta.partnerId);
+  return event.type === "chain.block" || (STORY_SHARED_TYPES as readonly string[]).includes(event.type);
+}
+
 /** A database transaction plus the events written in it, published once it commits. */
 export class UnitOfWork {
   readonly pending: { event: DemoEvent; meta: EventMeta }[] = [];
@@ -217,6 +233,29 @@ export class EventBus {
       params,
     );
     return rows.map(toEvent);
+  }
+
+  /**
+   * Persisted events a guided-demo story may see, after `since`: those of its own partners, and the
+   * shared issuer-wide ones (storySees). Oldest first; with a limit, the newest `limit` of them.
+   */
+  async forStory(since: number, partnerIds: string[], options: { limit?: number; until?: number } = {}): Promise<DemoEvent[]> {
+    const params: unknown[] = [since];
+    const placeholder = (value: unknown) => {
+      params.push(value);
+      return `$${params.length}`;
+    };
+    const own = partnerIds.map(placeholder);
+    const shared = STORY_SHARED_TYPES.map(placeholder);
+    const mine = own.length ? `partner_id IN (${own.join(", ")}) OR ` : "";
+    // `until`: no newer than the snapshot it goes with, so a stream that carries on from there repeats nothing.
+    const until = options.until !== undefined ? ` AND seq <= ${placeholder(options.until)}` : "";
+    const where = `seq > $1${until} AND (${mine}(partner_id IS NULL AND type IN (${shared.join(", ")})))`;
+    const limit = options.limit ? Math.max(1, Math.floor(options.limit)) : null;
+    const order = limit ? `ORDER BY seq DESC LIMIT ${limit}` : "ORDER BY seq";
+    const { rows } = await this.db.query<EventRow>(`SELECT seq, at, type, flow_id, data FROM events WHERE ${where} ${order}`, params);
+    const events = rows.map(toEvent);
+    return limit ? events.reverse() : events;
   }
 
   /** Every persisted event of one flow, oldest first. */

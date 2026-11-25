@@ -62,7 +62,7 @@ function parseArgs() {
     const [flag, inline] = argv[i].split("=", 2);
     const value = () => inline ?? argv[++i];
     if (flag === "--rotate") out.rotate.push(...value().split(",").map((s) => s.trim()).filter(Boolean));
-    else if (flag === "--staff-users") out.staffUsers = path.resolve(value());
+    else if (flag === "--staff-users") (out.staffUsers = path.resolve(value())), (out.staffUsersGiven = true);
     else if (flag === "--env-file") out.envFile = path.resolve(value());
     else if (flag === "--dry-run") out.dryRun = true;
     else if (flag === "--allow-db") out.allowDb = true;
@@ -101,7 +101,15 @@ function checkValue(name, value) {
 }
 
 /** Same rules as the issuer applies in hosted mode (services/issuer/src/config.ts), checked before upload. */
-function readStaffUsers(file) {
+/** The logins: STAFF_USERS in the keys file (the standard layout, scripts/env-secrets.mjs), or a JSON file. */
+function readStaffUsers(file, fromEnv) {
+  if (fromEnv) {
+    try {
+      return checkStaffUsers(JSON.parse(fromEnv));
+    } catch (error) {
+      fail(`STAFF_USERS in the keys file is not a JSON list of logins (${error.message}).`);
+    }
+  }
   if (!fs.existsSync(file)) {
     fail(`${path.relative(root, file)} not found. Copy deploy/aws/staff-users.example.json there, set real names and passwords (12+ characters), and chmod 600 it.`);
   }
@@ -112,6 +120,10 @@ function readStaffUsers(file) {
   } catch {
     fail(`${path.relative(root, file)} is not valid JSON.`);
   }
+  return checkStaffUsers(users);
+}
+
+function checkStaffUsers(users) {
   if (!Array.isArray(users) || users.length === 0) fail("the staff users file must be a JSON array with at least one user.");
   const seen = new Set();
   for (const u of users) {
@@ -153,7 +165,7 @@ function main() {
   if (new Set(ROLE_KEYS.map((n) => fromFiles[n].toLowerCase())).size !== ROLE_KEYS.length) fail("two of the role keys in .env.testnet are the same.");
   if (!/^https:\/\/\S+$/.test(testnet.RPC_URL ?? "")) fail("RPC_URL in .env.testnet must be your provider's https:// URL (DEPLOY.md, step 3).");
   fromFiles.RPC_URL = testnet.RPC_URL;
-  fromFiles.STAFF_USERS = readStaffUsers(options.staffUsers);
+  fromFiles.STAFF_USERS = readStaffUsers(options.staffUsers, options.staffUsersGiven ? null : testnet.STAFF_USERS);
 
   const full = (name) => `${prefix}/${name}`;
   const exists = existingNames([...Object.keys(fromFiles), ...Object.keys(GENERATED)].map(full), region);

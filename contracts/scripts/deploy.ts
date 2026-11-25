@@ -103,7 +103,9 @@ async function main() {
 
   const outDir = path.resolve(__dirname, "../deployments");
   fs.mkdirSync(outDir, { recursive: true });
-  const outFile = path.join(outDir, `${chainId}.json`);
+  // DEPLOYMENT_FILE: where to write the record instead (the laptop's own test-chain contract, say).
+  const outFile = process.env.DEPLOYMENT_FILE ? path.resolve(process.env.DEPLOYMENT_FILE) : path.join(outDir, `${chainId}.json`);
+  fs.mkdirSync(path.dirname(outFile), { recursive: true });
   fs.writeFileSync(outFile, JSON.stringify(deployment, null, 2) + "\n");
   console.log(`Wrote ${outFile}`);
 }

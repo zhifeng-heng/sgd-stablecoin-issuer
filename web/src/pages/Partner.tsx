@@ -3,7 +3,7 @@ import { DocsLink } from "../components/DocsLink";
 import { ApiFailure, RESET_URL, errorText, fetchDemoPartner, loadDemoData, partnerApi, type DemoPartner } from "../api";
 import { adoptDemoPartner } from "../demoData";
 import { mask } from "../format";
-import { refreshPresenterKit, usePresenter } from "../presenter";
+import { autoSignIn, refreshPresenterKit, resumeAutoSignIn, usePresenter } from "../presenter";
 import { Link, navigate, useLocation } from "../router";
 import { setPartnerKey, usePartnerKey } from "../session";
 import { usePublicConfig } from "../useFlow";
@@ -41,6 +41,7 @@ function KeyEntry({ auto }: { auto: boolean }) {
     setError(null);
     try {
       await partnerApi(value).partner();
+      resumeAutoSignIn("partner");
       setPartnerKey(value);
     } catch (err) {
       setError(
@@ -62,7 +63,8 @@ function KeyEntry({ auto }: { auto: boolean }) {
       {!typed && (
         <>
           {/* Not before the kit has answered: its saved partner is the one to sign in as. */}
-          <DemoPartnerSignIn saved={kit?.partner ?? null} auto={auto && !loading} />
+          {/* By itself when the window was opened as the partner's, or when the presenter code holds the demo partner. */}
+          <DemoPartnerSignIn saved={kit?.partner ?? null} auto={!loading && (auto || (Boolean(kit?.partner) && autoSignIn("partner")))} />
           <button type="button" className="linkish" onClick={() => setTyped(true)}>
             Use an API key instead
           </button>
@@ -328,7 +330,7 @@ export function PartnerPage() {
           <h1>Partner portal</h1>
           {/* Plain, as the issuer console's and the guided demo's line under the title. */}
           <p>
-            Try the {config?.brand.coinName ?? "Vanda"} Singapore-dollar coin: turn test dollars into coins and back, and
+            Try the {config?.brand.coinName ?? "VandaCoin"} Singapore-dollar coin: turn test dollars into coins and back, and
             watch every step live.
           </p>
         </div>

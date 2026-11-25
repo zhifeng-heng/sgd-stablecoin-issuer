@@ -5,12 +5,12 @@ import { APPROVER_TOKENS, PRESENTER_MODE, bank, type Auth } from "../api";
 import { fromMint, fromRedemption, isPolicy, policyReason, verdictFor, type ApprovalItem } from "../approvals";
 import { amount, plural, sgd, sgdShort, short } from "../format";
 import { Link } from "../router";
-import { readPref, useStaff, writePref } from "../session";
+import { readPref, setStoryKey, useStaff, useStoryKey, writePref } from "../session";
 import { useDemo, type Demo } from "../useDemo";
 import { createWallet, signRedemptionPermit } from "../wallet";
 import { Books } from "../components/Books";
 import { Icon, type GlyphName } from "../components/Glyphs";
-import { LoginForm, Nav, Waiting } from "../components/Nav";
+import { Nav, Waiting } from "../components/Nav";
 import { Balance, Blocks, Feed } from "../components/Panels";
 import { Stage } from "../components/Stage";
 import { Alert, useAction, type Action } from "../components/ui";
@@ -88,13 +88,15 @@ function Choices({ options, value, onChange, disabled }: { options: { cents: num
 }
 
 /**
- * The officers' say, inside the story. In presenter mode one person plays each officer by pressing
- * that officer's button; with staff logins the signed-in officer acts as themselves.
+ * The officers' say, inside the story. One person plays each officer by pressing that officer's
+ * button: as the local presenter, or as this browser's guided-demo story, which may approve its own
+ * partner's payments only (recorded as "<officer> (guided demo)"). With a staff login the signed-in
+ * officer acts as themselves.
  */
 function Approvals({ demo, act, item }: { demo: Demo; act: Action; item: ApprovalItem }) {
   const { policy } = demo.state!.config;
   const staff = useStaff();
-  const presenter = demo.api.auth.kind === "presenter";
+  const presenter = demo.api.auth.kind !== "staff";
   const approvers = item.kind === "redemption" ? policy.approvers.filter((a) => a.id === policy.redemptionApproverId) : policy.approvers;
   const approve = (approverId?: string) => (item.kind === "mint" ? demo.api.approveMint(item.id, approverId) : demo.api.approveRedemption(item.id, approverId));
   const verdict = !presenter && staff ? verdictFor(item, staff.user, policy) : null;
@@ -112,7 +114,7 @@ function Approvals({ demo, act, item }: { demo: Demo; act: Action; item: Approva
                 <button
                   key={a.id}
                   className={`btn big key${done ? " turned" : ""}`}
-                  disabled={done || act.busy !== null || !APPROVER_TOKENS[a.id]}
+                  disabled={done || act.busy !== null || (demo.api.auth.kind === "presenter" && !APPROVER_TOKENS[a.id])}
                   onClick={() => act.run(`approve-${a.id}`, async () => void (await approve(a.id)))}
                 >
                   <Icon name={done ? "check" : "keys"} size={17} />
@@ -145,7 +147,8 @@ function Story({ demo }: { demo: Demo }) {
   const { policy } = config;
   const symbol = config.token.symbol;
   const act = useAction();
-  const presenter = demo.api.auth.kind === "presenter";
+  // The presenter and a story act without a login; only a staff login needs the admin role here.
+  const presenter = demo.api.auth.kind !== "staff";
 
   const [storyId, setStoryId] = useState<string | null>(() => readPref(STORY_PREF));
   const [name, setName] = useState(NAMES[0]);
@@ -168,8 +171,9 @@ function Story({ demo }: { demo: Demo }) {
     ],
     [policy],
   );
-  // Alone with a staff login, the amount that needs nobody else is the one that finishes.
-  const [payCents, setPayCents] = useState(() => (PRESENTER_MODE ? sizes[2].cents : sizes[0].cents));
+  // One person playing every officer (the presenter, or a guided-demo story) starts on the amount that
+  // shows dual control. Alone with a staff login, the amount that needs nobody else is the one that finishes.
+  const [payCents, setPayCents] = useState(() => (presenter ? sizes[2].cents : sizes[0].cents));
   const [redeemShare, setRedeemShare] = useState(0.5);
   const redeemCents = Math.max(100, Math.floor((held * redeemShare) / 100) * 100);
 
@@ -200,7 +204,8 @@ function Story({ demo }: { demo: Demo }) {
       const { account, accountSecret } = await bank.openAccount(legalName);
       await bank.fund(account.id, accountSecret, STARTING_CASH_CENTS);
       demo.rememberIdentity(wallet.address, { privateKey: wallet.privateKey, bankAccountId: account.id, accountSecret });
-      const { customer: created } = await demo.api.createCustomer({ legalName, country: "SG", walletAddress: wallet.address, bankAccountId: account.id });
+      const { customer: created, storyKey } = await demo.api.createCustomer({ legalName, country: "SG", walletAddress: wallet.address, bankAccountId: account.id });
+      if (storyKey) setStoryKey(storyKey);
       writePref(STORY_PREF, created.id);
       setStoryId(created.id);
     });
@@ -234,7 +239,8 @@ function Story({ demo }: { demo: Demo }) {
       const sample = await demo.api.sampleListedWallet();
       const { account, accountSecret } = await bank.openAccount("Sanctions test applicant");
       demo.rememberIdentity(sample.address, { privateKey: null, bankAccountId: account.id, accountSecret });
-      const { customer: created } = await demo.api.createCustomer({ legalName: "Sanctions test applicant", country: "SG", walletAddress: sample.address, bankAccountId: account.id });
+      const { customer: created, storyKey } = await demo.api.createCustomer({ legalName: "Sanctions test applicant", country: "SG", walletAddress: sample.address, bankAccountId: account.id });
+      if (storyKey) setStoryKey(storyKey);
       setCheats((c) => ({ ...c, listedId: created.id }));
     });
 
@@ -637,21 +643,14 @@ function StoryPage({ auth }: { auth: Auth }) {
 }
 
 /**
- * The guided demo: the whole story, one press at a time. Locally (presenter mode) it needs no login
- * and one person plays every officer. Anywhere else it needs a staff login, like the console.
+ * The guided demo: the whole story, one press at a time, with no login anywhere. On the local demo
+ * it runs as the presenter. Everywhere else it runs as a guided-demo story: this browser's key, from
+ * the first partner it onboards, gives power over that story's own partners and nothing else
+ * (services/issuer/src/story.ts), and the page sees the issuer's totals plus only its own partners.
  */
 export function DemoPage() {
-  const staff = useStaff();
-  const token = staff?.token ?? null;
-  const auth = useMemo<Auth | null>(() => (PRESENTER_MODE ? { kind: "presenter" } : token ? { kind: "staff", token } : null), [token]);
-  if (!auth) {
-    return (
-      <div className="app">
-        <Nav />
-        <DemoHead />
-        <LoginForm title="Sign in to run the guided demo" why="The guided demo acts as the issuer: it onboards a partner and approves payments. That needs a staff login." />
-      </div>
-    );
-  }
+  const key = useStoryKey();
+  const auth = useMemo<Auth>(() => (PRESENTER_MODE ? { kind: "presenter" } : { kind: "story", key }), [key]);
+  // Kept mounted when the key arrives: the story carries on, and only its data source changes.
   return <StoryPage key={auth.kind} auth={auth} />;
 }

@@ -39,6 +39,7 @@ import fs from "node:fs";
 import http from "node:http";
 import { demoPartnerStillThere, loadDemoData, savedDemoPartner } from "./demo-data.mjs";
 import { readEnvFile } from "./env-file.mjs";
+import { GENERATED, ensureSecrets, staffUsersOf, writeStandard } from "./env-secrets.mjs";
 import net from "node:net";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -292,7 +293,9 @@ const ROLE_ENV = {
 
 /* ───────────── The half that holds the data: chain, contract, bank, issuer ───────────── */
 
-const deploymentFile = at("contracts", "deployments", `${chainId}.json`);
+// The laptop's own test-chain contract has its own record (deploy:testnet writes it there); the
+// committed contracts/deployments/<chainId>.json is the hosted copy's, never this one.
+const deploymentFile = testnet ? at("contracts", "deployments", "laptop", `${chainId}.json`) : at("contracts", "deployments", `${chainId}.json`);
 
 /**
  * Where the bank's and the issuer's books live. The local chains' are wiped at every start, so they
@@ -310,7 +313,7 @@ function dataDirs() {
     env: {
       bank: { BANK_DATA_DIR: dirs.bank },
       // The sanctions list is the same for every chain: one download, shared.
-      issuer: { ISSUER_DATA_DIR: dirs.issuer, SANCTIONS_CACHE_DIR: at("services", "issuer", "data", "sanctions") },
+      issuer: { ISSUER_DATA_DIR: dirs.issuer, SANCTIONS_CACHE_DIR: at("services", "issuer", "data", "sanctions"), DEPLOYMENT_FILE: deploymentFile },
     },
   };
 }
@@ -427,7 +430,9 @@ async function bootBackend({ secrets, staffUsers, fresh }) {
       DATABASE_URL: process.env.ISSUER_DATABASE_URL ?? process.env.DATABASE_URL ?? "",
     },
   });
-  await waitFor("the issuer", async () => (await getJson(`${issuerUrl}/health`)).ok === true, 90_000);
+  // On a public chain the issuer first reads the blocks since it last ran (it saves its place as it
+  // goes; the first start reads from the deployment): a free RPC plan does that 10 blocks a request.
+  await waitFor("the issuer", async () => (await getJson(`${issuerUrl}/health`)).ok === true, testnet ? 20 * 60_000 : 90_000);
   try {
     await waitFor("the OFAC sanctions list", async () => (await getJson(`${issuerUrl}/health`)).sanctionsLoaded === true, 150_000);
   } catch {
@@ -609,37 +614,31 @@ async function main() {
 
   const freshDeployment = !testnet && (ownNode || process.env.REDEPLOY === "1" || !fs.existsSync(deploymentFile));
 
-  let staffUsers = [
-    { username: "treasury", displayName: "Treasury user", roles: ["treasury"], password: password() },
-    { username: "compliance", displayName: "Compliance user", roles: ["compliance"], password: password() },
-    { username: "admin", displayName: "Admin user", roles: ["admin"], password: password() },
-  ];
-  let secrets = {
-    bankApiKey: secret(),
-    bankWebhookSecret: secret(),
-    trackingSecret: secret(32),
+  /*
+   * Logins and secrets come from this environment's own file (scripts/env-secrets.mjs): .env.local for
+   * the local chain, .env.testnet for the test chain. Whatever it lacks is made once and kept, so the
+   * logins, the presenter code and the tracking links stay the same from run to run. Only the local
+   * presenter's tokens and the reset token are new each run. An existing chain given by hand
+   * (CHAIN_ID=... RPC_URL=...) keeps everything for this run only.
+   */
+  const envFile = testnet ? at(".env.testnet") : isLocal ? at(".env.local") : null;
+  const kept = envFile ? ensureSecrets(envFile) : { values: Object.fromEntries(Object.entries(GENERATED).map(([k, make]) => [k, make()])), made: [] };
+  // A local chain's file made just now gets the same layout as every other environment's.
+  if (envFile && isLocal && kept.made.length === Object.keys(GENERATED).length) writeStandard(envFile, "The local chain: npm run demo");
+  if (envFile) {
+    const name = path.basename(envFile);
+    say("dev", kept.made.length ? `${kept.made.join(", ")} made for this environment and kept in ${name} (readable only by you)` : `logins and secrets from ${name}`);
+  }
+  const staffUsers = staffUsersOf(kept.values, envFile ?? "this run");
+  const secrets = {
+    bankApiKey: kept.values.BANK_API_KEY,
+    bankWebhookSecret: kept.values.BANK_WEBHOOK_SECRET,
+    trackingSecret: kept.values.TRACKING_SECRET,
     approverTokens: presenterMode ? { treasury: secret(), compliance: secret() } : {},
     adminToken: presenterMode ? secret() : null,
-    presenterCode: secret(),
+    presenterCode: kept.values.PRESENTER_CODE,
     resetToken: secret(),
   };
-  /*
-   * On a public chain the books outlive this run, so the secrets they depend on must too: the
-   * presenter code seals the saved demo partner, the tracking secret signs links already handed out.
-   * Kept in .testnet-secrets.json (mode 0600, gitignored) and reused; delete it for new ones.
-   */
-  if (testnet) {
-    const kept = at(".testnet-secrets.json");
-    const saved = fs.existsSync(kept) ? JSON.parse(fs.readFileSync(kept, "utf8")) : null;
-    if (saved?.secrets?.presenterCode && Array.isArray(saved.staffUsers)) {
-      ({ secrets, staffUsers } = saved);
-      say("dev", "reusing this chain's logins and secrets from .testnet-secrets.json");
-    } else {
-      fs.writeFileSync(kept, JSON.stringify({ createdAt: new Date().toISOString(), secrets, staffUsers }, null, 2) + "\n", { mode: 0o600 });
-      say("dev", "new logins and secrets for this chain, kept in .testnet-secrets.json (readable only by you)");
-    }
-    fs.chmodSync(kept, 0o600);
-  }
   const demoEnv = {
     createdAt: new Date().toISOString(),
     mode: testnet ? "testnet" : isLocal ? "local" : "external-chain",

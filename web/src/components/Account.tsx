@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type KeyboardEvent as KeyEvent, type React
 import type { StaffUser } from "../../../shared/api-v1";
 import { errorText, issuerApi, partnerApi } from "../api";
 import { mask } from "../format";
-import { lockPresenter, presenterSignIn, unlockPresenter, usePresenter, usePresenterOffered } from "../presenter";
+import { autoSignIn, lockPresenter, pauseAutoSignIn, presenterSignIn, unlockPresenter, usePresenter, usePresenterOffered } from "../presenter";
 import { clearStaff, setPartnerKey, usePartnerKey, useStaff } from "../session";
 import { Icon, type GlyphName } from "./Glyphs";
 
@@ -62,6 +62,7 @@ export function PartnerBadge({ name, size = 28 }: { name: string; size?: number 
 /* ───────────── Signing in and out ───────────── */
 
 export async function signOut(token: string) {
+  pauseAutoSignIn("staff"); // signed out on purpose: this tab does not sign straight back in
   try {
     await issuerApi({ kind: "staff", token }).logout();
   } catch {
@@ -93,13 +94,21 @@ export function useSignInAs() {
 
 /**
  * The sign-in page's buttons: one per login that can use the page asking, `roles` being the roles that
- * can. Signed in already, they switch.
+ * can. Signed in already, they switch. With `auto`, the first of them is pressed by itself, once,
+ * unless this tab signed out on purpose (presenter.ts).
  */
-export function QuickSignIn({ roles }: { roles?: string[] }) {
+export function QuickSignIn({ roles, auto = false }: { roles?: string[]; auto?: boolean }) {
   const staff = useStaff();
   const { kit } = usePresenter();
   const { busy, error, run } = useSignInAs();
   const logins = (kit?.logins ?? []).filter((l) => (!roles || l.roles.some((r) => roles.includes(r))) && l.username !== staff?.user.username);
+  const pressed = useRef(false);
+  useEffect(() => {
+    if (!auto || pressed.current || logins.length === 0 || !autoSignIn("staff")) return;
+    pressed.current = true;
+    void run(logins[0]);
+    // Once, when the page first has the logins to choose from.
+  }, [auto, logins.length]);
 
   return (
     <div className="quick-in">
@@ -402,7 +411,10 @@ function PartnerAccount({ apiKey }: { apiKey: string }) {
           Partner · key <span className="mono">{mask(apiKey)}</span>
         </>
       }
-      onSignOut={() => setPartnerKey(null)}
+      onSignOut={() => {
+        pauseAutoSignIn("partner"); // signed out on purpose: this tab does not sign straight back in
+        setPartnerKey(null);
+      }}
       signOutNote="Forgets the key in this tab"
     />
   );

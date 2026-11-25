@@ -1,9 +1,9 @@
 import { useState, type FormEvent, type ReactNode } from "react";
-import { ApiFailure, errorText, staffAuth, ISSUER_URL, PRESENTER_MODE } from "../api";
+import { ApiFailure, errorText, staffAuth, ISSUER_URL } from "../api";
 import { Link, useLocation } from "../router";
 import { setStaff, setTheme, useTheme, type ThemeChoice } from "../session";
 import { usePublicConfig } from "../useFlow";
-import { usePresenter } from "../presenter";
+import { resumeAutoSignIn, usePresenter } from "../presenter";
 import { openSideBySide, SIDE, SIDE_HOME, type Side } from "../side";
 import { AccountMenu, PresenterUnlock, QuickSignIn } from "./Account";
 import { Icon, Orchid, UiScale } from "./Glyphs";
@@ -45,10 +45,10 @@ export function ThemeSwitch({ iconSize = 15 }: { iconSize?: number }) {
 
 /**
  * Whose login the top bar shows on a page: the partner on the partner's pages, staff on the issuer's.
- * The guided demo on a local demo runs as the presenter, so it shows none.
+ * The guided demo needs no login (it runs as the presenter, or as its own story), so it shows none.
  */
 const whoFor = (path: string): "partner" | "staff" | null =>
-  path === "/partner" || path === "/start" ? "partner" : path === "/demo" && PRESENTER_MODE ? null : "staff";
+  path === "/partner" || path === "/start" ? "partner" : path === "/demo" ? null : "staff";
 
 /** For whoever presents: opens the partner's screen and the issuer's as two windows, side by side. */
 export function SideBySide({ className = "btn tiny ghost" }: { className?: string }) {
@@ -161,6 +161,7 @@ export function LoginForm({ title, why, roles }: { title: string; why: ReactNode
     setError(null);
     try {
       const res = await staffAuth.login(username.trim(), password);
+      resumeAutoSignIn("staff");
       setStaff({ token: res.token, user: res.user, expiresAt: res.expiresAt });
     } catch (err) {
       setError(
@@ -181,7 +182,7 @@ export function LoginForm({ title, why, roles }: { title: string; why: ReactNode
       {loading && !kit && <p className="fine">Checking this browser's presenter code…</p>}
       {!typed && (
         <>
-          <QuickSignIn roles={roles} />
+          <QuickSignIn roles={roles} auto />
           <button type="button" className="linkish" onClick={() => setTyped(true)}>
             Use a username and password instead
           </button>

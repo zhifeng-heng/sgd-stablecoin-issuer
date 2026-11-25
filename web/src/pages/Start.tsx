@@ -18,7 +18,7 @@ const BEHIND: { icon: GlyphName; label: string }[] = [
 /** The public front door: what this is and what a prospective customer does to try it. No key needed. */
 export function StartPage() {
   const { config } = usePublicConfig();
-  const coin = config?.brand.coinName ?? "Vanda";
+  const coin = config?.brand.coinName ?? "VandaCoin";
   const autoMax = config?.policy.autoApproveMaxCents ?? null;
 
   useEffect(() => {

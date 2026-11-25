@@ -14,6 +14,7 @@
     "test": "npm --prefix contracts test",
     "keys:new": "node scripts/keys-new.mjs",
     "keys:spread": "node scripts/keys-spread.mjs",
+    "keys:show": "node scripts/keys-show.mjs",
     "deploy:testnet": "node scripts/deploy-testnet.mjs",
     "partner:create": "node scripts/partner-create.mjs",
     "aws:put-secrets": "node scripts/aws/put-secrets.mjs",

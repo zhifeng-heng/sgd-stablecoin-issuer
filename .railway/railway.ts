@@ -107,6 +107,9 @@ export default defineRailway(() => {
       // Optional: one code for whoever presents the demo (DEPLOY.md, "Presenting from the hosted copy").
       // Set it by hand in Railway when you want it; unset, the presenter kit is off.
       PRESENTER_CODE: preserve(),
+      // A free RPC plan reads chain logs 10 blocks at a time; npm run railway:vars sets these from the keys file.
+      LOG_CHUNK_BLOCKS: preserve(),
+      LOW_GAS_WEI: preserve(),
       RPC_URL: preserve(),
       ADMIN_PRIVATE_KEY: preserve(),
       MASTER_MINTER_PRIVATE_KEY: preserve(),

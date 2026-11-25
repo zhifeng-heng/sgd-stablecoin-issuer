@@ -115,11 +115,41 @@ export function lockPresenter(): void {
   emit();
 }
 
+/*
+ * Signing in by itself. With the presenter code, a sign-in page does not wait for a click: the console
+ * signs in as the officer the page needs, the partner portal as the demo partner. Signing out stops
+ * that in this tab until the next sign-in, so it never signs straight back in.
+ */
+type Party = "staff" | "partner";
+const pauseKey = (party: Party) => `vanda.presenter.paused.${party}`;
+export function autoSignIn(party: Party): boolean {
+  try {
+    return sessionStorage.getItem(pauseKey(party)) === null;
+  } catch {
+    return true;
+  }
+}
+export function pauseAutoSignIn(party: Party): void {
+  try {
+    sessionStorage.setItem(pauseKey(party), "1");
+  } catch {
+    /* storage blocked: signing out still works, it just may sign in again on the next page */
+  }
+}
+export function resumeAutoSignIn(party: Party): void {
+  try {
+    sessionStorage.removeItem(pauseKey(party));
+  } catch {
+    /* nothing to undo */
+  }
+}
+
 /** Signs in as `username` with the presenter code, then ends the session it replaces. */
 export async function presenterSignIn(username: string): Promise<void> {
   if (!code) throw new Error("One-click sign-in is not on in this browser.");
   const before = getStaff()?.token;
   const res = await presenterApi(code).login(username);
+  resumeAutoSignIn("staff");
   setStaff({ token: res.token, user: res.user, expiresAt: res.expiresAt });
   if (before) issuerApi({ kind: "staff", token: before }).logout().catch(() => undefined);
 }

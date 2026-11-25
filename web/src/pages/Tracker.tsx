@@ -225,7 +225,7 @@ export function TrackerPage({ id }: { id: string }) {
   const tech = search.get("view") === "tech";
   const { view, problem, link } = useFlow(id, t);
   const { config } = usePublicConfig();
-  const coin = config?.brand.coinName ?? view?.token.name ?? "Vanda";
+  const coin = config?.brand.coinName ?? view?.token.name ?? "VandaCoin";
 
   const setTech = (on: boolean) => {
     const next = new URLSearchParams(search);

@@ -423,7 +423,17 @@ export interface AppState {
 /**
  * GET  /api/state                         -> AppState
  * GET  /api/events/stream?since=<seq>     -> text/event-stream of DemoEvent (id = seq)
- * POST /api/customers                     CreateCustomerBody -> { customer }   (screening follows as events)
+ * POST /api/customers                     CreateCustomerBody -> { customer, storyKey? }   (screening follows as events)
+ *                                         Without x-story-key a guided-demo story opens and storyKey comes back once;
+ *                                         with it the partner joins that story.
+ *
+ * Guided-demo stories (no login; services/issuer/src/story.ts). x-story-key, or ?story= on the stream,
+ * gives power over the story's own partners only:
+ * GET  /api/story/state                   -> AppState cut to the issuer-wide totals and the story's own partners
+ * GET  /api/story/stream?since=&story=    -> the story's events, the shared issuer-wide ones and new blocks
+ * POST /api/mint-requests/:id/approve, /api/redemptions/:id/approve   { approverId } as that officer, own partners only
+ * POST /api/controls/freeze, /unfreeze    { address } of an own partner's wallet
+ * POST /api/guards/unbacked-mint          a few times a minute per story
  * POST /api/mint-requests/:id/approve     ApproveBody, header x-approver-token -> { mintRequest }
  * POST /api/mint-requests/:id/reject      RejectBody,  header x-approver-token -> { mintRequest }
  * POST /api/redemptions                   CreateRedemptionBody -> { redemption }

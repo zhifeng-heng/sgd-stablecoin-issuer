@@ -22,6 +22,10 @@ Pro is also what raises the custom-domain limit from 2 to 20, and three addresse
 The Hobby plan ($5, $5 of usage included) runs the same stack if you stay on the `up.railway.app`
 names or use only two of your own.
 
+> **First real run, 25 November 2026.** This guide was followed on a real account (Hobby plan) and is
+> live at `https://vandacoin-demo.up.railway.app`. What that run taught is in **What the first run
+> taught** at the end; read it before you start. The original note follows.
+>
 > **Status of this guide.** Nothing in it has been run against a real Railway account. It was
 > written against Railway's documentation of November 2026, and the stack it deploys is the one that
 > passes the full end-to-end test (226 checks) locally. Expect to be the first. Two things in
@@ -107,9 +111,10 @@ at it when you push. Re-run it whenever you change that file.
 Six signing keys, each with its own job on the contract, and the contract itself:
 
 ```bash
-npm run keys:new          # writes .env.testnet and prints six addresses to fund
-# send test ETH to each of the six addresses from a Base Sepolia faucet
-npm run deploy:testnet    # writes contracts/deployments/84532.json
+npm run keys:new -- --file .env.railway        # the hosted copy's own six keys (never the laptop's)
+# put the RPC address in .env.railway (RPC_URL=), send faucet ETH to the admin address (npm run keys:show -- --file .env.railway)
+npm run keys:spread -- --env-file .env.railway # shares it out to the other five
+npm run deploy:testnet -- --env-file .env.railway   # writes contracts/deployments/84532.json
 git add contracts/deployments/84532.json && git commit -m "Deploy to Base Sepolia"
 ```
 
@@ -118,14 +123,11 @@ GitHub only sees what is in the repository.
 
 ## 3. The officer logins
 
-```bash
-cp deploy/aws/staff-users.example.json .staff-users.json
-chmod 600 .staff-users.json
-```
-
-Edit it: real names, and a password of 12 characters or more for each person. Keep one `admin`, one
-`treasury` and one `compliance`. The file is gitignored and never leaves your computer except as
-one Railway variable.
+Nothing to do: `npm run railway:vars` (next step) writes `STAFF_USERS` into `.env.railway` the first
+time, with the three standard logins (`treasury` Tan Wei Ming, `compliance` Lim Hui Min, `admin` Ong
+Jun Jie) and a random 20-character password each, together with `PRESENTER_CODE`, `BANK_API_KEY`,
+`BANK_WEBHOOK_SECRET` and `TRACKING_SECRET`. Every environment's file has the same layout
+(scripts/env-secrets.mjs). To use your own logins, edit `STAFF_USERS` there before uploading.
 
 ## 4. The secrets
 
@@ -134,8 +136,8 @@ npm run railway:vars -- --dry-run    # what it would write, and where
 npm run railway:vars
 ```
 
-This reads `.env.testnet` and `.staff-users.json`, generates `BANK_API_KEY`,
-`BANK_WEBHOOK_SECRET` and `TRACKING_SECRET` the first time, and writes each value into Railway
+This reads `.env.railway`, makes whatever logins and secrets it lacks (and keeps them there, so your
+laptop always holds a copy of what Railway has), and writes each value into Railway
 through the CLI's standard input, so no secret appears in your shell history or in the process list.
 Re-running keeps the generated ones. Nothing restarts until you deploy.
 
@@ -290,3 +292,29 @@ not part of a deployment, so if a variable caused the problem, change it back as
 | The web app calls `localhost` | `web` was built before the issuer and bank had domains; rebuild it (check 1) |
 | Browser console shows a CORS error | `CORS_ORIGINS` does not match the web app's address exactly, scheme included |
 | `STAFF_USERS is required in hosted mode` | step 4 did not run, or it ran before the service existed |
+
+## What the first run taught
+
+From the run on 25 November 2026 (Hobby plan, CLI 5.75):
+
+- **One region per service on Hobby.** A new service can carry a default US region beside the one you
+  add, and the deploy then fails with "Your plan can only deploy to a single region". Set each service
+  to Singapore only: `railway service scale --service <name> asia-southeast1-eqsg3a=1 iad=0`. Move the
+  database the same way before anything is in it, then `railway service redeploy --service Postgres`.
+- **Public addresses as plain values.** `https://${{ web.RAILWAY_PUBLIC_DOMAIN }}` came through empty
+  after the domains were renamed, and the issuer refused to start ("PUBLIC_WEB_URL must be an http(s)
+  URL"). Once the three domains are final, set `PUBLIC_WEB_URL`, `PUBLIC_ISSUER_URL`,
+  `PUBLIC_BANK_URL` and `CORS_ORIGINS` (issuer), `CORS_ORIGINS` (bank) and `VITE_ISSUER_URL`,
+  `VITE_BANK_URL` (web) to the literal `https://…` addresses, then redeploy and rebuild `web`.
+- **Readable addresses.** `railway domain update <generated domain> --service web --domain vandacoin-demo`
+  renames a Railway-provided address; the live copy uses `vandacoin-demo`, `vandacoin-demo-api` and
+  `vandacoin-demo-bank`.
+- **First start reads the chain.** The issuer reads the contract's history once before it answers
+  (a few minutes on a free RPC plan) and saves its place, so later starts take seconds. A 502 from the
+  issuer in those first minutes is that, not a fault.
+- **Health checks.** `railway environment edit --service-config issuer deploy.healthcheckPath /health`
+  (and for bank and web), so a deploy that does not answer never replaces one that does.
+- **Without the IaC file.** The services were made with `railway add --service <name> --variables …`
+  from the values in `.railway/railway.ts`, deployed from the laptop with `railway up --service <name>`.
+- **Demo data:** `PRESENTER_CODE=<from .env.railway> npm run seed -- --issuer https://vandacoin-demo-api.up.railway.app`.
+

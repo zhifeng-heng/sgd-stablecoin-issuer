@@ -23,7 +23,7 @@ import { Customers } from "./customers.ts";
 import { migrate, openDb } from "./db.ts";
 import type { Db } from "./db.ts";
 import { HttpError, errorForLog, errorMessage } from "./errors.ts";
-import { EventBus } from "./events.ts";
+import { EventBus, storySees } from "./events.ts";
 import { Flows } from "./flows.ts";
 import { startGasMetric } from "./gasMetric.ts";
 import { Ledger } from "./ledger.ts";
@@ -34,6 +34,7 @@ import { docsHtml, openApiDocument } from "./openapi.ts";
 import { PartnerWebhooks } from "./partnerWebhooks.ts";
 import { Partners } from "./partners.ts";
 import { PresenterKit } from "./presenter.ts";
+import { Stories, type Story } from "./story.ts";
 import { RateLimitedError, RateLimiter } from "./ratelimit.ts";
 import { Recon } from "./recon.ts";
 import { Redemptions } from "./redemptions.ts";
@@ -147,6 +148,7 @@ async function main() {
   const sanctions = new Sanctions(config.sanctions, log);
   const auth = await StaffAuth.create(db, config);
   const presenter = new PresenterKit(db, config);
+  const stories = new Stories(db);
 
   const app: App = {
     config,
@@ -268,6 +270,30 @@ async function main() {
     };
   }
 
+  /**
+   * The state a guided-demo story sees (story.ts): the issuer-wide totals everyone may see (cash,
+   * supply, reconciliation, ledger balances, the signing keys), and only its own partners, payments,
+   * ledger lines, holders and events. With no story yet, the totals alone.
+   */
+  async function buildStoryState(story: Story | null): Promise<AppState> {
+    const full = await buildState();
+    const mine = new Set(story?.customerIds ?? []);
+    const mintRequests = full.mintRequests.filter((m) => mine.has(m.customerId));
+    const redemptionList = full.redemptions.filter((r) => mine.has(r.customerId));
+    const flows = new Set([...mintRequests.map((m) => m.id), ...redemptionList.map((r) => r.id)]);
+    const roleAddresses = new Set(Object.values(chain.roles).map((a) => a.toLowerCase()));
+    return {
+      ...full,
+      customers: full.customers.filter((c) => mine.has(c.id)),
+      mintRequests,
+      redemptions: redemptionList,
+      holders: full.holders.filter((h) => (h.customerId !== null && mine.has(h.customerId)) || roleAddresses.has(h.address.toLowerCase())),
+      ledger: { ...full.ledger, entries: full.ledger.entries.filter((e) => e.flowId !== null && flows.has(e.flowId)) },
+      // Up to the same event as the rest of the snapshot: the stream carries on from full.lastSeq.
+      recentEvents: await bus.forStory(0, [...mine], { limit: config.recentEventsLimit, until: full.lastSeq }),
+    };
+  }
+
   /* ───────────── HTTP ───────────── */
 
   const server = Fastify({ logger: false, bodyLimit: 256 * 1024, trustProxy: config.trustProxy });
@@ -280,7 +306,7 @@ async function main() {
       callback(null, allowed);
     },
     methods: ["GET", "POST", "DELETE", "OPTIONS"],
-    allowedHeaders: ["content-type", "authorization", "x-approver-token", "x-admin-token", "x-presenter-code", "idempotency-key", "last-event-id", "cache-control"],
+    allowedHeaders: ["content-type", "authorization", "x-approver-token", "x-admin-token", "x-presenter-code", "x-story-key", "idempotency-key", "last-event-id", "cache-control"],
     exposedHeaders: ["retry-after", "idempotent-replayed"],
     maxAge: 600,
   });
@@ -380,13 +406,40 @@ async function main() {
     });
   });
 
+  /* ───────────── Guided-demo stories: no login, power over their own partners only (story.ts) ───────────── */
+
+  server.get("/api/story/state", async (request) => buildStoryState(await stories.find(Stories.keyOf(request))));
+
+  server.get("/api/story/stream", async (request, reply) => {
+    const story = await stories.find(Stories.keyOf(request, true));
+    const following = stories.follow(story);
+    request.raw.on("close", following.stop);
+    await openStream(request, reply, {
+      bus,
+      warn,
+      replay: (since) => bus.forStory(since, [...following.ids]),
+      filter: (event, _persisted, meta) => storySees(event, meta, following.ids),
+    });
+  });
+
   /* ───────────── Showroom ───────────── */
 
+  // Onboarding from the guided demo: with a story key the partner joins that story; without one (or
+  // with one this issuer does not know) a new story opens, and its key comes back once, as storyKey.
   server.post("/api/customers", async (request, reply) => {
     limiter.hit(`public:${request.ip}`, config.rateLimits.publicWritesPerIpPerMinute, "from this address");
     const body = parse(S.createCustomerBody, request.body) as CreateCustomerBody;
-    const customer = await customers.create(body);
-    return reply.status(201).send({ customer });
+    let story = await stories.find(Stories.keyOf(request));
+    let storyKey: string | undefined;
+    if (!story) {
+      limiter.hit(`story:${request.ip}`, config.rateLimits.storiesPerIpPerMinute, "to start a guided demo from this address");
+      const opened = await stories.open();
+      story = { id: opened.id, customerIds: [] };
+      storyKey = opened.key;
+    }
+    const storyId = story.id;
+    const customer = await customers.create(body, { storyId, onCreated: (id) => stories.joined(storyId, id) });
+    return reply.status(201).send({ customer, ...(storyKey ? { storyKey } : {}) });
   });
 
   // The showroom's own redemption: authorised by the wallet's permit signature, as before.
@@ -407,9 +460,19 @@ async function main() {
     return { mints: mintList, redemptions: redemptionList };
   });
 
+  /**
+   * Who approves: a guided-demo story, for its own partner's request, as the officer it names (when the
+   * request carries a story key); otherwise an officer's login, as always.
+   */
+  const approverFor = async (request: FastifyRequest, customerOf: () => Promise<string>, approverId: string | undefined) => {
+    if (!Stories.keyOf(request)) return auth.requireApprover(request, approverId);
+    const story = await stories.requireOwner(request, await customerOf());
+    return Stories.approver(story, approverId, config.policy.approvers.map((a) => a.id));
+  };
+
   server.post<{ Params: { id: string } }>("/api/mint-requests/:id/approve", async (request) => {
     const body = parse(S.approveBody, request.body);
-    const identity = await auth.requireApprover(request, body.approverId);
+    const identity = await approverFor(request, async () => (await mints.get(request.params.id)).customerId, body.approverId);
     return { mintRequest: await mints.approve(request.params.id, identity) };
   });
 
@@ -421,7 +484,7 @@ async function main() {
 
   server.post<{ Params: { id: string } }>("/api/redemptions/:id/approve", async (request) => {
     const body = parse(S.approveBody, request.body);
-    const identity = await auth.requireApprover(request, body.approverId);
+    const identity = await approverFor(request, async () => (await redemptions.get(request.params.id)).customerId, body.approverId);
     return { redemption: await redemptions.approve(request.params.id, identity) };
   });
 
@@ -449,13 +512,26 @@ async function main() {
     return reply.status(201).send(await partners.rotateKey(request.params.id));
   });
 
+  /** Freezing: an admin, or a guided-demo story for a wallet of its own partners (and no other). */
+  const mayFreeze = async (request: FastifyRequest, address: string) => {
+    if (!Stories.keyOf(request)) return void (await auth.requireAdmin(request));
+    const story = await stories.find(Stories.keyOf(request));
+    if (!story) throw new HttpError(401, "invalid_story_key", "That story key is not this issuer's. Start the guided demo again.");
+    for (const id of story.customerIds) {
+      const customer = await customers.get(id);
+      if (customer.wallets.some((w) => w.address.toLowerCase() === address.toLowerCase())) return;
+    }
+    throw new HttpError(403, "not_your_story", "A guided-demo story freezes only the wallets of the partners it onboarded.");
+  };
   server.post("/api/controls/freeze", async (request) => {
-    await auth.requireAdmin(request);
-    return controls.freeze(parse(S.addressBody, request.body).address);
+    const { address } = parse(S.addressBody, request.body);
+    await mayFreeze(request, address);
+    return controls.freeze(address);
   });
   server.post("/api/controls/unfreeze", async (request) => {
-    await auth.requireAdmin(request);
-    return controls.unfreeze(parse(S.addressBody, request.body).address);
+    const { address } = parse(S.addressBody, request.body);
+    await mayFreeze(request, address);
+    return controls.unfreeze(address);
   });
   server.post("/api/controls/pause", async (request) => {
     await auth.requireAdmin(request);
@@ -469,8 +545,15 @@ async function main() {
     await auth.requireAdmin(request);
     return controls.setMinterAllowance(parse(S.allowanceBody, request.body).allowanceCents);
   });
+  // The contract refuses this mint by design: an admin may try it, and so may a guided-demo story, a few times a minute.
   server.post("/api/guards/unbacked-mint", async (request) => {
-    await auth.requireAdmin(request);
+    if (Stories.keyOf(request)) {
+      const story = await stories.find(Stories.keyOf(request));
+      if (!story) throw new HttpError(401, "invalid_story_key", "That story key is not this issuer's. Start the guided demo again.");
+      limiter.hit(`guard:${story.id}`, config.rateLimits.storyGuardsPerMinute, "from this guided demo");
+    } else {
+      await auth.requireAdmin(request);
+    }
     return controls.unbackedMint(parse(S.guardBody, request.body).amountCents);
   });
 

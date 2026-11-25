@@ -19,17 +19,27 @@ import type { Log } from "viem";
 import type { BlockInfo, Hex, Holder } from "../../../shared/types.ts";
 import type { App } from "./app.ts";
 import { errorMessage } from "./errors.ts";
+import { sleep } from "./util.ts";
 import { unitsToCents } from "./money.ts";
 
 const TRANSFER = parseAbiItem("event Transfer(address indexed from, address indexed to, uint256 value)");
 const ZERO = "0x0000000000000000000000000000000000000000";
 const MAX_BACKOFF_MS = 30_000;
 
+/** A provider saying "slow down", which no smaller range would fix: wait and ask again. */
+function isRateLimit(error: unknown): boolean {
+  const text = errorMessage(error).toLowerCase();
+  return /too many requests|\b429\b|rate limit|rate-limit|compute units|capacity/.test(text);
+}
+
 /** Messages providers use when an eth_getLogs range or result is too big. */
 function isRangeError(error: unknown): boolean {
   const text = errorMessage(error).toLowerCase();
-  return /range|too many|too large|exceed|limit|10000 results|query returned more|block range|response size/.test(text);
+  return /range|too many results|too many logs|too large|exceed|limit|10000 results|query returned more|block range|response size/.test(text);
 }
+
+/** How often the watcher's place is saved while it runs (it is always saved after start-up). */
+const SAVE_EVERY_MS = 15_000;
 
 export class ChainWatcher {
   /** Token balances in base units by lowercased address, built purely from Transfer logs. */
@@ -47,6 +57,10 @@ export class ChainWatcher {
   private lastHeadStreamedAt = 0;
   /** Blocks holding a reverted transaction of ours (no logs to find them by). */
   private noted = new Set<bigint>();
+  private savedCursor = -1n;
+  /** Rate-limit answers in a row from the provider. */
+  private slowDowns = 0;
+  private savedAt = 0;
 
   constructor(private readonly app: App) {
     this.chunk = BigInt(app.config.chain.logChunkBlocks);
@@ -71,16 +85,66 @@ export class ChainWatcher {
     return head > lag ? head - lag : 0n;
   }
 
-  /** Indexes everything from the deployment block to the confirmed head. */
+  private get contract(): string {
+    return this.app.chain.address.toLowerCase();
+  }
+
+  /** Where a previous run got to on this contract, if it saved its place (005_chain_watch.sql). */
+  private async loadSaved(): Promise<{ cursor: bigint; balances: Map<string, bigint>; savedAt: string } | null> {
+    const { rows } = await this.app.db.query<{ cursor: unknown; balances: unknown; saved_at: unknown }>(
+      "SELECT cursor, balances, saved_at FROM chain_watch WHERE contract = $1",
+      [this.contract],
+    );
+    if (!rows[0]) return null;
+    const raw = (typeof rows[0].balances === "string" ? JSON.parse(rows[0].balances) : rows[0].balances) as Record<string, string>;
+    return {
+      cursor: BigInt(String(rows[0].cursor)),
+      balances: new Map(Object.entries(raw).map(([address, units]) => [address, BigInt(units)])),
+      savedAt: String(rows[0].saved_at),
+    };
+  }
+
+  /** Saves the cursor and the balances at it, so a restart carries on from here. */
+  private async save(): Promise<void> {
+    if (this.cursor === this.savedCursor) return;
+    const balances = Object.fromEntries([...this.balances].map(([address, units]) => [address, units.toString()]));
+    await this.app.db.query(
+      `INSERT INTO chain_watch (contract, cursor, balances, saved_at) VALUES ($1, $2, $3::jsonb, clock_timestamp())
+       ON CONFLICT (contract) DO UPDATE SET cursor = EXCLUDED.cursor, balances = EXCLUDED.balances, saved_at = EXCLUDED.saved_at`,
+      [this.contract, this.cursor.toString(), JSON.stringify(balances)],
+    );
+    this.savedCursor = this.cursor;
+    this.savedAt = Date.now();
+  }
+
+  /**
+   * Indexes everything up to the confirmed head: from where a previous run saved its place, or from
+   * the deployment block on a first run. A long way behind, it says how far it has got as it goes.
+   */
   async init(): Promise<void> {
     const head = await this.confirmedHead();
-    const from = BigInt(this.app.config.deployment.deploymentBlock);
-    let start = from;
-    while (start <= head) {
-      const end = await this.applyRange(start, head);
-      start = end + 1n;
+    const deployed = BigInt(this.app.config.deployment.deploymentBlock);
+    const saved = await this.loadSaved();
+    let start = deployed;
+    if (saved && saved.cursor >= deployed - 1n && saved.cursor <= head) {
+      this.balances = saved.balances;
+      start = saved.cursor + 1n;
+      this.app.log(`chain watcher: carrying on from block ${saved.cursor} (saved ${saved.savedAt}); ${head - saved.cursor} new block(s) to read`);
+    }
+    const total = head >= start ? head - start + 1n : 0n;
+    let nextReport = total > 2_000n ? 10n : 101n;
+    let from = start;
+    while (from <= head) {
+      const end = await this.applyRange(from, head);
+      from = end + 1n;
+      const done = ((end - start + 1n) * 100n) / (total || 1n);
+      if (done >= nextReport) {
+        this.app.log(`chain watcher: catching up, ${done}% of ${total} blocks read`);
+        nextReport = done + 10n;
+      }
     }
     this.cursor = head;
+    await this.save();
     this.streamedUpTo = head;
     this.latest = await this.blockInfo(head);
   }
@@ -114,7 +178,14 @@ export class ChainWatcher {
       let logs: Log[];
       try {
         logs = await this.app.chain.client.getLogs({ address: this.app.chain.address, fromBlock: from, toBlock: end });
+        this.slowDowns = 0;
       } catch (error) {
+        if (isRateLimit(error) && this.slowDowns < 30) {
+          // Too many requests: the same range, a little later. A smaller range would only mean more requests.
+          this.slowDowns++;
+          await sleep(Math.min(15_000, 500 * 2 ** Math.min(this.slowDowns, 5)));
+          continue;
+        }
         if (this.chunk > 1n && isRangeError(error)) {
           this.chunk = this.chunk / 2n > 0n ? this.chunk / 2n : 1n;
           this.app.warn(`chain watcher: provider refused a log range (${errorMessage(error)}); now asking for ${this.chunk} blocks at a time`);
@@ -203,6 +274,7 @@ export class ChainWatcher {
         this.failures = 0;
         this.app.log("chain watcher: node reachable again");
       }
+      if (Date.now() - this.savedAt >= SAVE_EVERY_MS) await this.save();
     } catch (error) {
       this.failures++;
       const backoff = Math.min(MAX_BACKOFF_MS, this.app.config.chain.pollMs * 2 ** Math.min(this.failures, 6));

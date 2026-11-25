@@ -346,6 +346,10 @@ export function loadConfig() {
       loginPerIpPerMinute: intEnv("RATE_LIMIT_LOGIN_PER_IP_PER_MINUTE", 20),
       /** Unauthenticated showroom writes (/api/customers, /api/redemptions) per IP. */
       publicWritesPerIpPerMinute: intEnv("RATE_LIMIT_PUBLIC_WRITES_PER_IP_PER_MINUTE", 120),
+      /** New guided-demo stories (story.ts) per IP: each one spends a little of the issuer's gas. */
+      storiesPerIpPerMinute: intEnv("RATE_LIMIT_STORIES_PER_IP_PER_MINUTE", 6),
+      /** The unbacked-mint guard from one story: a real (refused) transaction each time. */
+      storyGuardsPerMinute: intEnv("RATE_LIMIT_STORY_GUARDS_PER_MINUTE", 3),
     },
     databaseUrl: process.env.DATABASE_URL || undefined,
     dataDir,

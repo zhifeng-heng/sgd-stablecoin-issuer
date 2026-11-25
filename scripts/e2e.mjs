@@ -254,12 +254,13 @@ async function main() {
   // A block counts as seen at the first poll that reports it or any later block.
   const blockSeenAt = new Map();
   let lastSeenBlock = Number(await chain.getBlockNumber({ cacheTime: 0 }));
+  const BLOCK_POLL_MS = 40;
   const blockPoller = setInterval(() => {
     chain.getBlockNumber({ cacheTime: 0 }).then((n) => {
       for (let k = lastSeenBlock + 1; k <= Number(n); k++) if (!blockSeenAt.has(k)) blockSeenAt.set(k, Date.now());
       lastSeenBlock = Math.max(lastSeenBlock, Number(n));
     }, () => {});
-  }, 40);
+  }, BLOCK_POLL_MS);
 
   section("0. Stack");
   check("issuer state is served", state0.config.token.symbol.length > 0 && state0.lastSeq >= 0);
@@ -298,6 +299,8 @@ async function main() {
   const created = await issuer("POST", "/api/customers", {
     body: { legalName, country: "SG", walletAddress: wallet.address, bankAccountId: account.id },
   });
+  // The rest of the showroom's partners join this story, as a browser keeps its key: one story per run, not one per partner.
+  const showroomStory = { "x-story-key": created.storyKey };
   const customerId = created.customer.id;
   check("customer stored as screening", created.customer.status === "screening" && created.customer.virtualAccountNumber === null);
   await waitForEvent("customer.created", (d) => d.customer.id === customerId);
@@ -308,6 +311,7 @@ async function main() {
   const virtualAccountNumber = activated.data.customer.virtualAccountNumber;
   check("customer activated with a virtual account at the bank", activated.data.customer.status === "active" && /^\d+$/.test(virtualAccountNumber));
   const unknownBank = await call(ISSUER, "POST", "/api/customers", {
+    headers: showroomStory,
     body: { legalName: `Nobody ${run}`, country: "SG", walletAddress: privateKeyToAccount(generatePrivateKey()).address, bankAccountId: "acc_does_not_exist" },
   });
   check("onboarding with an unknown bank account is refused", unknownBank.status === 422 && unknownBank.json.error === "unknown_bank_account", unknownBank.text);
@@ -437,6 +441,7 @@ async function main() {
   check("sample listed wallet comes from the loaded list", /^0x[0-9a-fA-F]{40}$/.test(listed.address) && listed.listedName.length > 0, JSON.stringify(listed));
   const account2 = (await bank("POST", "/accounts", { body: { ownerName: `Quayside Imports ${run} Pte Ltd` } })).account;
   const blockedCreate = await issuer("POST", "/api/customers", {
+    headers: showroomStory,
     body: { legalName: `Quayside Imports ${run} Pte Ltd`, country: "SG", walletAddress: listed.address, bankAccountId: account2.id },
   });
   const blockedId = blockedCreate.customer.id;
@@ -446,6 +451,7 @@ async function main() {
   const blocked = await waitForEvent("customer.blocked", (d) => d.customer.id === blockedId);
   check("customer blocked, no virtual account issued", blocked.data.customer.status === "blocked" && blocked.data.customer.virtualAccountNumber === null);
   const namedCreate = await issuer("POST", "/api/customers", {
+    headers: showroomStory,
     body: { legalName: listed.listedName, country: "SG", walletAddress: privateKeyToAccount(generatePrivateKey()).address, bankAccountId: account2.id },
   });
   const screening3 = await waitForEvent("screening.completed", (d) => d.customerId === namedCreate.customer.id);
@@ -665,6 +671,45 @@ async function main() {
   const saveBad = await call(ISSUER, "POST", "/api/presenter/partner", { headers: withCode, body: { name: "x" } });
   check("saving a demo partner needs the code (401) and a whole one (400)", saveNoCode.status === 401 && saveBad.status === 400, `${saveNoCode.text} / ${saveBad.text}`);
 
+  /* 12c: guided-demo stories, no login, power over their own partners only */
+  section("12c. Guided-demo stories");
+  const storyWallet = privateKeyToAccount(generatePrivateKey());
+  const firstOfStory = await issuer("POST", "/api/customers", {
+    body: { legalName: `Story Partner ${run} Pte Ltd`, country: "SG", walletAddress: storyWallet.address, bankAccountId: account.id },
+  });
+  const storyKey = firstOfStory.storyKey;
+  check("onboarding with no story key opens a story and returns its key once", typeof storyKey === "string" && storyKey.startsWith("vst_"), JSON.stringify(firstOfStory));
+  const withKey = { "x-story-key": storyKey };
+  const secondOfStory = await issuer("POST", "/api/customers", {
+    headers: withKey,
+    body: { legalName: `Story Second ${run} Pte Ltd`, country: "SG", walletAddress: privateKeyToAccount(generatePrivateKey()).address, bankAccountId: account.id },
+  });
+  check("onboarding with the key joins that story and returns no new key", secondOfStory.storyKey === undefined);
+  const storyState = await issuer("GET", "/api/story/state", { headers: withKey });
+  const fullState = await getState();
+  check(
+    "the story's view holds only its own partners and payments, with the issuer-wide totals",
+    storyState.customers.length === 2 &&
+      storyState.customers.every((c) => [firstOfStory.customer.id, secondOfStory.customer.id].includes(c.id)) &&
+      storyState.mintRequests.length === 0 &&
+      storyState.token.totalSupplyCents === fullState.token.totalSupplyCents &&
+      storyState.recentEvents.every((e) => !e.data?.customer || [firstOfStory.customer.id, secondOfStory.customer.id].includes(e.data.customer.id)),
+    `${storyState.customers.length} partners, ${storyState.mintRequests.length} mints`,
+  );
+  const anonymous = await issuer("GET", "/api/story/state");
+  check("with no key the view holds the totals and no partner", anonymous.customers.length === 0 && anonymous.mintRequests.length === 0 && anonymous.holders.every((h) => h.customerId === null));
+  const othersMint = await call(ISSUER, "POST", `/api/mint-requests/${mint1}/approve`, { headers: withKey, body: { approverId: "treasury" } });
+  check("a story cannot approve another partner's payment (403)", othersMint.status === 403 && othersMint.json.error === "not_your_story", othersMint.text);
+  const othersWallet = await call(ISSUER, "POST", "/api/controls/freeze", { headers: withKey, body: { address: wallet.address } });
+  check("a story cannot freeze another partner's wallet (403)", othersWallet.status === 403 && othersWallet.json.error === "not_your_story", othersWallet.text);
+  const storyPause = await call(ISSUER, "POST", "/api/controls/pause", { headers: withKey, body: {} });
+  check("a story cannot pause the coin", storyPause.status === 401, storyPause.text);
+  const wrongKey = await call(ISSUER, "POST", `/api/mint-requests/${mint1}/approve`, { headers: { "x-story-key": "vst_not-a-real-key" }, body: { approverId: "treasury" } });
+  check("an unknown story key is refused (401)", wrongKey.status === 401 && wrongKey.json.error === "invalid_story_key", wrongKey.text);
+  const ownFreeze = await call(ISSUER, "POST", "/api/controls/freeze", { headers: withKey, body: { address: storyWallet.address } });
+  const ownUnfreeze = await call(ISSUER, "POST", "/api/controls/unfreeze", { headers: withKey, body: { address: storyWallet.address } });
+  check("a story freezes and unfreezes its own partner's wallet", ownFreeze.status === 200 && ownUnfreeze.status === 200, `${ownFreeze.text} / ${ownUnfreeze.text}`);
+
   /* 13 */
   section("13. Admin creates partners; wallets are screened");
   const receiver = await startReceiver();
@@ -802,7 +847,8 @@ async function main() {
   const conf = config.chain.confirmations;
   const confirmedEvent = events.find((e) => e.type === "mint.tx.confirmed" && e.flowId === m1.id);
   const deepEnough = blockSeenAt.get(confirmedEvent.data.blockNumber + conf - 1);
-  check(`the mint counted as done only after ${conf} confirmation(s)`, deepEnough !== undefined && deepEnough <= confirmedEvent.receivedAt,
+  // This side looks for new blocks every BLOCK_POLL_MS, so the issuer may see the same block up to that much sooner.
+  check(`the mint counted as done only after ${conf} confirmation(s)`, deepEnough !== undefined && deepEnough <= confirmedEvent.receivedAt + BLOCK_POLL_MS,
     `block ${confirmedEvent.data.blockNumber + conf - 1} seen at ${deepEnough}, event at ${confirmedEvent.receivedAt}`);
 
   const doneFlow = await issuer("GET", flowPath(m1.id, trackToken));
