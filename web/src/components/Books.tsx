@@ -1,6 +1,7 @@
 import type { Demo } from "../useDemo";
 import { amount, clock, sgd, short } from "../format";
 import { Icon } from "./Glyphs";
+import { Prose } from "./ui";
 
 /** `keys`: list the one-key-per-duty addresses too (the guided demo does; the console has a Keys tab). */
 export function Books({ demo, keys = true }: { demo: Demo; keys?: boolean }) {
@@ -91,7 +92,7 @@ export function Books({ demo, keys = true }: { demo: Demo; keys?: boolean }) {
               {ledger.entries.slice(0, 5).map((e) => (
                 <li key={e.id}>
                   <span className="entry-head">
-                    <time dateTime={e.at}>{clock(e.at)}</time> {e.description}
+                    <time dateTime={e.at}>{clock(e.at)}</time> <Prose text={e.description} />
                   </span>
                   {e.lines.map((l, i) => (
                     <span key={i} className="entry-line">

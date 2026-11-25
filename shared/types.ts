@@ -72,6 +72,33 @@ export interface SanctionsListInfo {
   cryptoAddressCount: number;
 }
 
+/** One person, company, vessel or aircraft on the sanctions list, as the list browser shows it. */
+export interface SanctionsEntry {
+  /** OFAC's own entry number. */
+  id: number;
+  name: string;
+  type: "individual" | "entity" | "vessel" | "aircraft";
+  /** Sanctions programmes, e.g. "CYBER2, DPRK3". */
+  program: string;
+  /** Other names it is listed under (a.k.a., f.k.a.), at most a few. */
+  aliases: string[];
+  aliasCount: number;
+  /** Crypto addresses OFAC lists for it; `symbol` as OFAC writes it (XBT, ETH, USDT, TRX…). */
+  wallets: { symbol: string; address: string }[];
+}
+
+/** A page of the list browser: GET /api/sanctions/list?q=&crypto=1&offset=&limit= */
+export interface SanctionsPage {
+  list: SanctionsListInfo;
+  query: string;
+  cryptoOnly: boolean;
+  total: number;
+  /** Entries on the list with at least one crypto address. */
+  withCrypto: number;
+  offset: number;
+  entries: SanctionsEntry[];
+}
+
 /** Honest statement of what is a sandbox stand-in. Shown in the UI. */
 export interface SandboxNotice {
   area: "bank" | "chain" | "identity" | "keys";

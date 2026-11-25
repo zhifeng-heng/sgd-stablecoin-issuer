@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type KeyboardEvent as KeyEvent, type React
 import type { StaffUser } from "../../../shared/api-v1";
 import { errorText, issuerApi, partnerApi } from "../api";
 import { mask } from "../format";
-import { autoSignIn, lockPresenter, pauseAutoSignIn, presenterSignIn, unlockPresenter, usePresenter, usePresenterOffered } from "../presenter";
+import { lockPresenter, pauseAutoSignIn, presenterSignIn, unlockPresenter, usePresenter, usePresenterOffered } from "../presenter";
 import { clearStaff, setPartnerKey, usePartnerKey, useStaff } from "../session";
 import { Icon, type GlyphName } from "./Glyphs";
 
@@ -53,7 +53,7 @@ export const shortName = (name: string) => name.replace(/[\s,]+(pte\.?\s*)?(ltd|
 /** The partner's badge: its initials, in the partner colour. */
 export function PartnerBadge({ name, size = 28 }: { name: string; size?: number }) {
   return (
-    <span className="role-badge r-partner" style={{ width: size, height: size, fontSize: Math.round(size * 0.38) }} aria-hidden="true">
+    <span className="role-badge r-partner" style={{ width: size, height: size, fontSize: Math.max(11, Math.round(size * 0.38)) }} aria-hidden="true">
       {initials(name) || "P"}
     </span>
   );
@@ -90,25 +90,58 @@ export function useSignInAs() {
   return { busy, error, run };
 }
 
+/** The logins that could use a page asking for `roles`, other than the one signed in now. */
+export function useCandidates(roles?: string[]): StaffUser[] {
+  const staff = useStaff();
+  const { kit } = usePresenter();
+  return (kit?.logins ?? []).filter((l) => (!roles || l.roles.some((r) => roles.includes(r))) && l.username !== staff?.user.username);
+}
+
+/**
+ * What a sign-in page shows while it signs in by itself (presenter kit, auto sign-in on): one quiet
+ * line saying who it is switching to, instead of the whole sign-in card flashing up and away. If the
+ * sign-in fails, `onFail` hands back to the full card, with its buttons and the reason.
+ */
+export function AutoSwitch({ roles, onFail }: { roles?: string[]; onFail: (error: string) => void }) {
+  const staff = useStaff();
+  const [login] = useCandidates(roles);
+  const { error, run } = useSignInAs();
+  const started = useRef(false);
+  useEffect(() => {
+    if (started.current || !login) return;
+    started.current = true;
+    void run(login);
+  }, [login?.username]);
+  useEffect(() => {
+    if (error) onFail(error);
+  }, [error]);
+  if (!login) return null;
+  return (
+    <div className="auto-switch" role="status">
+      <RoleBadge roles={login.roles} size={30} />
+      <span>
+        {staff ? "Switching to" : "Signing in as"} <b>{roleTitle(login.roles)}</b>
+        <small>{roleCan(login.roles)}</small>
+      </span>
+      <i className="auto-switch-dots" aria-hidden="true">
+        <i />
+        <i />
+        <i />
+      </i>
+    </div>
+  );
+}
+
 /* ───────────── The pieces ───────────── */
 
 /**
  * The sign-in page's buttons: one per login that can use the page asking, `roles` being the roles that
- * can. Signed in already, they switch. With `auto`, the first of them is pressed by itself, once,
- * unless this tab signed out on purpose (presenter.ts).
+ * can. Signed in already, they switch. (Signing in without the click is AutoSwitch's.)
  */
-export function QuickSignIn({ roles, auto = false }: { roles?: string[]; auto?: boolean }) {
+export function QuickSignIn({ roles }: { roles?: string[] }) {
   const staff = useStaff();
-  const { kit } = usePresenter();
   const { busy, error, run } = useSignInAs();
-  const logins = (kit?.logins ?? []).filter((l) => (!roles || l.roles.some((r) => roles.includes(r))) && l.username !== staff?.user.username);
-  const pressed = useRef(false);
-  useEffect(() => {
-    if (!auto || pressed.current || logins.length === 0 || !autoSignIn("staff")) return;
-    pressed.current = true;
-    void run(logins[0]);
-    // Once, when the page first has the logins to choose from.
-  }, [auto, logins.length]);
+  const logins = useCandidates(roles);
 
   return (
     <div className="quick-in">
@@ -150,7 +183,7 @@ export function SwitchTo({ logins, onPick }: { logins: StaffUser[]; onPick?: (lo
         <button
           key={l.username}
           type="button"
-          className={i === 0 ? "btn primary big" : "btn big"}
+          className={i === 0 ? "btn primary" : "btn"}
           onClick={() => {
             onPick?.(l);
             void run(l);

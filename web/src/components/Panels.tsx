@@ -4,6 +4,8 @@ import type { Demo } from "../useDemo";
 import { describe, txLabels } from "../copy";
 import { amount, cadence, clock, sgd, short } from "../format";
 import { readSupplyCents } from "../wallet";
+import { blockUrl, explorerName } from "../explorer";
+import { TxLink } from "./TxLink";
 import { Icon } from "./Glyphs";
 
 /** Counts from the old figure to the new one whenever the real figure changes. */
@@ -174,7 +176,18 @@ export function Feed({ demo, limit }: { demo: Demo; limit?: number }) {
                     <Icon name={line.icon} size={16} />
                   </span>
                   <div className="feed-body">
-                    <p>{line.plain}</p>
+                    <p>
+                      {line.plain}
+                      {/* The step on the public chain, one click away, for anyone who wants to check it. */}
+                      {line.txHash && !technical && explorer && (
+                        <>
+                          {" "}
+                          <TxLink hash={line.txHash} chain={state.config.chain}>
+                            View on {explorerName(state.config.chain)}
+                          </TxLink>
+                        </>
+                      )}
+                    </p>
                     {technical && (
                       <ul className="feed-tech">
                         <li>
@@ -253,7 +266,8 @@ export function Blocks({ demo }: { demo: Demo }) {
           {chain.name} seals {cadence(chain.blockTimeSeconds)}.{" "}
           {sampled
             ? "That is too fast to show every block, so this strip keeps every block holding one of our transactions, plus a sample of the rest."
-            : "Our transactions are tagged as they land."}
+            : "Our transactions are tagged as they land."}{" "}
+          {blockUrl(chain, 0) ? "Each block opens on the public explorer; ours are coloured." : ""}
         </p>
       </header>
       <ol className="block-strip">
@@ -280,25 +294,37 @@ export function Blocks({ demo }: { demo: Demo }) {
               .map((h) => labels.get(h.toLowerCase()))
               .filter((x): x is NonNullable<typeof x> => Boolean(x));
             const ours = tagged.length > 0 || block.txHashes.some((h) => demo.ourTx.has(h.toLowerCase()));
-            return (
-              <motion.li
-                key={block.number}
-                layout
-                className={`block${ours ? " ours" : ""}`}
-                initial={{ opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0 }}
-                transition={{ duration: 0.25 }}
-                title={block.hash}
-              >
+            const url = blockUrl(chain, block.number);
+            const body = (
+              <>
                 <span className="block-no">#{block.number.toLocaleString("en-SG")}</span>
                 <span className="block-hash">{short(block.hash, 3)}</span>
-                <span className="block-tx">{block.txCount === 0 ? "empty" : `${block.txCount} tx`}</span>
+                <span className="block-tx">{block.txCount === 0 ? "empty" : `${block.txCount} tx${ours ? ", ours in it" : ""}`}</span>
                 {tagged.map((o, i) => (
                   <span key={i} className={`block-tag tone-${o.tone}`}>
                     {o.label}
                   </span>
                 ))}
+              </>
+            );
+            return (
+              <motion.li
+                key={block.number}
+                layout
+                className={`block${ours ? " ours" : ""}${url ? " linked" : ""}`}
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.25 }}
+              >
+                {/* Every block opens on the explorer, where its transactions, ours among them, can be read. */}
+                {url ? (
+                  <a href={url} target="_blank" rel="noreferrer" title={`Block ${block.number.toLocaleString("en-SG")} on ${explorerName(chain)}: ${block.hash}`}>
+                    {body}
+                  </a>
+                ) : (
+                  <span title={block.hash}>{body}</span>
+                )}
               </motion.li>
             );
           })}

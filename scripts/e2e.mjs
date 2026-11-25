@@ -439,6 +439,14 @@ async function main() {
   section("7. A wallet on the OFAC list is blocked");
   const listed = await issuer("GET", "/api/sanctions/sample-listed-wallet");
   check("sample listed wallet comes from the loaded list", /^0x[0-9a-fA-F]{40}$/.test(listed.address) && listed.listedName.length > 0, JSON.stringify(listed));
+  const browse = await issuer("GET", "/api/sanctions/list?limit=5");
+  const found = await issuer("GET", `/api/sanctions/list?q=${listed.address.toUpperCase()}`);
+  const cryptoOnly = await issuer("GET", "/api/sanctions/list?crypto=1&limit=3");
+  check("the list can be looked through, with no sign-in: all of it, A to Z", browse.total === browse.list.entryCount && browse.entries.length === 5 &&
+    browse.entries.every((e, i, a) => i === 0 || a[i - 1].name.localeCompare(e.name, "en") <= 0), `${browse.total} ${browse.list.entryCount}`);
+  check("searching by wallet address finds the listed entry", found.total >= 1 && found.entries.some((e) => e.name === listed.listedName && e.wallets.some((w) => w.address.toLowerCase() === listed.address)),
+    JSON.stringify(found.entries.slice(0, 2)));
+  check("'only those with crypto addresses' narrows the list", cryptoOnly.total === cryptoOnly.withCrypto && cryptoOnly.total > 0 && cryptoOnly.total < browse.total && cryptoOnly.entries.every((e) => e.wallets.length > 0));
   const account2 = (await bank("POST", "/accounts", { body: { ownerName: `Quayside Imports ${run} Pte Ltd` } })).account;
   const blockedCreate = await issuer("POST", "/api/customers", {
     headers: showroomStory,
@@ -1079,6 +1087,17 @@ async function main() {
   const oldKey = await v1(keyB, "GET", "/partner");
   const newKey = await v1({ authorization: `Bearer ${rotated.json.apiKey}` }, "GET", "/partner");
   check("rotating a key: the new one works, the old one stops", rotated.status === 201 && rotated.json.apiKey.startsWith(rotated.json.prefix) && oldKey.status === 401 && newKey.status === 200);
+  const removed = await call(ISSUER, "POST", `/api/partners/${B.partner.id}/archive`, { headers: adminHeaders() });
+  const removedKey = await v1({ authorization: `Bearer ${rotated.json.apiKey}` }, "GET", "/partner");
+  const listedB = (await call(ISSUER, "GET", "/api/partners", { headers: adminHeaders() })).json.partners.find((p) => p.id === B.partner.id);
+  check("removing a partner: its key stops, the console still lists it as removed", removed.status === 200 && Boolean(removed.json.partner.archivedAt) && removedKey.status === 401 && Boolean(listedB?.archivedAt));
+  const restored = await call(ISSUER, "POST", `/api/partners/${B.partner.id}/restore`, { headers: adminHeaders() });
+  const restoredOld = await v1({ authorization: `Bearer ${rotated.json.apiKey}` }, "GET", "/partner");
+  const fresh = await call(ISSUER, "POST", `/api/partners/${B.partner.id}/api-keys`, { headers: adminHeaders() });
+  const freshKey = await v1({ authorization: `Bearer ${fresh.json.apiKey}` }, "GET", "/partner");
+  check("restoring a partner: the old key stays dead, a new one works", restored.status === 200 && restored.json.partner.archivedAt === null && restoredOld.status === 401 && freshKey.status === 200);
+  const notAdmin = await call(ISSUER, "POST", `/api/partners/${B.partner.id}/archive`);
+  check("removing a partner needs the admin", notAdmin.status === 401 || notAdmin.status === 403, notAdmin.text);
   const delHook = await v1(keyA, "DELETE", `/webhook-endpoints/${endpoint.json.endpoint.id}`);
   check("a webhook endpoint can be deleted", delHook.status === 200 && delHook.json.ok === true && (await v1(keyA, "GET", "/webhook-endpoints")).json.endpoints.length === 0);
 

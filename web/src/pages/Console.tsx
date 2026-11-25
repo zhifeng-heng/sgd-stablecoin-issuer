@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { PRESENTER_MODE, authKey, type Auth } from "../api";
+import { PRESENTER_MODE, type Auth } from "../api";
 import { oneStop } from "../copy";
 import { amount, sgd } from "../format";
 import { navigate, useLocation } from "../router";
@@ -9,8 +9,9 @@ import { useDemo } from "../useDemo";
 import { Controls } from "../components/Controls";
 import { presenterSignIn, usePresenter } from "../presenter";
 import { roleTitle } from "../components/Account";
-import { Icon } from "../components/Glyphs";
+import { Icon, type GlyphName } from "../components/Glyphs";
 import { LoginForm, Nav, Waiting } from "../components/Nav";
+import { Link } from "../router";
 import { Alert, useAction } from "../components/ui";
 import { Keys, Partners } from "./console/Admin";
 import { BooksTab, Overview } from "./console/Overview";
@@ -135,10 +136,10 @@ function ArrivalNotice({ arrival, symbol, onReview, onClose }: { arrival: Arriva
               )}
             </p>
             <div className="arrival-actions">
-              <button type="button" className="btn primary small" onClick={onReview}>
+              <button type="button" className="btn primary" onClick={onReview}>
                 Review <Icon name="arrow" size={13} />
               </button>
-              <button type="button" className="btn ghost small" onClick={onClose}>
+              <button type="button" className="btn ghost" onClick={onClose}>
                 Dismiss
               </button>
             </div>
@@ -236,7 +237,7 @@ function ConsoleBody({ auth, session, tab }: { auth: Auth; session: StaffSession
                     aria-selected={current === t.key}
                     aria-label={`${t.label}, ${g.label.toLowerCase()}${locked(g.key) ? ", needs another login" : ""}`}
                     className={`${current === t.key ? "on" : ""}${locked(g.key) ? " locked" : ""}`}
-                    title={locked(g.key) ? `${g.label} only` : undefined}
+                    data-tip={locked(g.key) ? `For the ${g.label.toLowerCase()}: opening it switches login` : undefined}
                     onClick={() => {
                       act.clear();
                       navigate(t.key === "overview" ? "/console" : `/console?tab=${t.key}`, { replace: true });
@@ -286,6 +287,37 @@ function ConsoleBody({ auth, session, tab }: { auth: Auth; session: StaffSession
   );
 }
 
+/** What staff find once signed in, one line per tab, beside the sign-in: the same panel as the partner portal's. */
+const INSIDE: [GlyphName, string, string][] = [
+  ["eye", "Overview", "The money live: cash against coins, and each payment moving down the line."],
+  ["scale", "Books", "Bank, ledger and chain side by side, and the public blocks as they are sealed."],
+  ["check", "Approvals", "Large payments wait here for the treasury and compliance officers."],
+  ["user", "Partners", "Add partners, hand out their API keys and rotate them."],
+  ["shield", "Controls", "Freeze a wallet, pause the coin, set the minting limit: on-chain."],
+  ["keys", "Keys", "The issuer's signing keys, what each may do and the gas each has left."],
+];
+
+function Inside() {
+  return (
+    <aside className="card portal-inside" aria-labelledby="inside-title">
+      <h2 id="inside-title">What's inside</h2>
+      <ul>
+        {INSIDE.map(([icon, title, line]) => (
+          <li key={title}>
+            <span className="inside-icon" aria-hidden="true">
+              <Icon name={icon} size={16} />
+            </span>
+            <span>
+              <b>{title}</b>
+              <small>{line}</small>
+            </span>
+          </li>
+        ))}
+      </ul>
+    </aside>
+  );
+}
+
 export function ConsolePage() {
   const staff = useStaff();
   const { search } = useLocation();
@@ -317,20 +349,37 @@ export function ConsolePage() {
   return (
     <div className="app">
       <Nav />
-      <header className="page-head">
-        <h1>Issuer console</h1>
-        <p>
-          The issuer's back office, live.
-          {!staff && auth && " Watching needs no sign-in here; anything that acts does."}
-        </p>
+      <header className="page-head portal-head">
+        <div>
+          <h1>Issuer console</h1>
+          <p>
+            {auth ? "The issuer's back office, live." : "The issuer's back office, live: the books, the approvals, the partners and the coin's own controls."}
+            {!staff && auth && " Watching needs no sign-in here; anything that acts does."}
+          </p>
+        </div>
+        {!auth && (
+          <Link href="/demo" className="btn">
+            <Icon name="spark" size={15} />
+            Guided demo, no sign-in
+            <Icon name="arrow" size={13} />
+          </Link>
+        )}
       </header>
       {auth ? (
-        <ConsoleBody key={authKey(auth)} auth={auth} session={staff} tab={tab} />
+        // Not remounted when the login changes (a locked tab signs in as whoever can use it): the
+        // books stay on screen while the new login's snapshot loads, instead of a loading page.
+        <ConsoleBody auth={auth} session={staff} tab={tab} />
       ) : (
-        <LoginForm
-          title="Sign in to the issuer console"
-          why="The issuer console shows the issuer's own books and every partner, and it is where officers approve. That needs a staff login."
-        />
+        <main className="dev">
+          <div className="portal-welcome">
+            <LoginForm
+              className="key-entry"
+              title="Sign in to the issuer console"
+              why="The issuer's own books and every partner, and where officers approve. Staff sign in with their own login."
+            />
+            <Inside />
+          </div>
+        </main>
       )}
     </div>
   );

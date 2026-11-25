@@ -44,6 +44,10 @@ export interface Partner {
   };
   limits: SandboxLimits;
   createdAt: IsoTime;
+  /** "admin": made by an admin and handed an API key; "showroom": onboarded by a guided-demo run. */
+  createdVia?: "admin" | "showroom";
+  /** Set when an admin removed it: its keys are off and it is off the console's list; its records stay. */
+  archivedAt?: IsoTime | null;
 }
 
 /** Caps that keep a public sandbox from being drained of test gas. */

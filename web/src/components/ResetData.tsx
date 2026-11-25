@@ -48,7 +48,7 @@ export function ResetData() {
 
   return (
     <>
-      <button type="button" className="btn tiny reset-open" onClick={open} title="Empty every account, payment and coin, and start clean">
+      <button type="button" className="btn tiny reset-open" onClick={open} data-tip="Empty every account, payment and coin, and start clean">
         <Icon name="trash" size={15} />
         Reset data
       </button>

@@ -197,7 +197,7 @@ function QueueItem({ demo, session, item, now }: { demo: Demo; session: StaffSes
               demo, a login that cannot give the approval still missing is offered the ones that can.
             */}
             {verdict.canApprove ? (
-              <button className="btn primary big" onClick={approve} disabled={act.busy !== null}>
+              <button className="btn primary" onClick={approve} disabled={act.busy !== null}>
                 <Icon name="check" size={16} />
                 {act.busy === "approve" ? "Approving…" : "Approve"}
               </button>
@@ -205,7 +205,7 @@ function QueueItem({ demo, session, item, now }: { demo: Demo; session: StaffSes
               <SwitchTo logins={switchTo} onPick={() => (switchedOn = item.id)} />
             )}
             {verdict.canReject && (
-              <button className="btn danger big" onClick={() => setRejecting(true)} disabled={act.busy !== null}>
+              <button className="btn danger" onClick={() => setRejecting(true)} disabled={act.busy !== null}>
                 <Icon name="cross" size={16} />
                 Reject
               </button>
@@ -282,7 +282,8 @@ export function Queue({ demo, session }: { demo: Demo; session: StaffSession }) 
       {items.length > 0 && (
         <ol className="q-list">
           {items.map((item) => (
-            <QueueItem key={item.id} demo={demo} session={session} item={item} now={now} />
+            // Per login: a switch to the other officer starts the row afresh, with their own buttons.
+            <QueueItem key={`${item.id}:${session.user.username}`} demo={demo} session={session} item={item} now={now} />
           ))}
         </ol>
       )}

@@ -11,7 +11,7 @@
  */
 import fs from "node:fs";
 import path from "node:path";
-import type { Hex, SanctionsListInfo, ScreeningHit, ScreeningResult } from "../../../shared/types.ts";
+import type { Hex, SanctionsEntry, SanctionsListInfo, SanctionsPage, ScreeningHit, ScreeningResult } from "../../../shared/types.ts";
 import type { IssuerConfig } from "./config.ts";
 import { SanctionsUnavailableError, errorMessage } from "./errors.ts";
 
@@ -32,6 +32,11 @@ interface ListedWallet {
   symbol: string;
 }
 
+/** An entry as the list browser shows it, with one lowercase string to search. */
+interface BrowseEntry extends SanctionsEntry {
+  haystack: string;
+}
+
 interface LoadedList {
   fetchedAt: Date;
   url: string;
@@ -43,7 +48,13 @@ interface LoadedList {
   wallets: Map<string, ListedWallet>;
   /** First 0x address in list order, preferring one listed under ETH. */
   sampleWallet: { address: Hex; listedName: string } | null;
+  /** Every entry, sorted by name, for the list browser. */
+  browse: BrowseEntry[];
+  withCrypto: number;
 }
+
+const ENTRY_TYPES: Record<string, SanctionsEntry["type"]> = { individual: "individual", vessel: "vessel", aircraft: "aircraft" };
+const SHOWN_ALIASES = 4;
 
 /** Words that say nothing about who somebody is; they count for little in a name match. */
 const LOW_INFORMATION = new Set([
@@ -203,15 +214,17 @@ type FileName = (typeof FILES)[number];
 function buildList(files: Record<FileName, string | null>, fetchedAt: Date, url: string): LoadedList {
   if (!files["sdn.csv"]) throw new Error("sdn.csv is missing");
   const sdnRows = parseCsv(files["sdn.csv"]);
-  const entries = new Map<number, { name: string; program: string; remarks: string }>();
+  const entries = new Map<number, { name: string; type: SanctionsEntry["type"]; program: string; remarks: string; aliases: string[] }>();
   for (const row of sdnRows) {
     const entNum = Number.parseInt(row[0], 10);
     const name = clean(row[1]);
     if (!Number.isInteger(entNum) || !name || row.length < 12) continue;
     entries.set(entNum, {
       name,
+      type: ENTRY_TYPES[clean(row[2]).toLowerCase()] ?? "entity",
       program: clean(row[3]).replace(/\]\s*\[/g, ", "),
       remarks: clean(row[11]),
+      aliases: [],
     });
   }
   if (entries.size < 1000) {
@@ -249,7 +262,10 @@ function buildList(files: Record<FileName, string | null>, fetchedAt: Date, url:
       const entNum = Number.parseInt(row[0], 10);
       const alias = clean(row[3]);
       const entry = entries.get(entNum);
-      if (entry && alias) addName(entNum, `${entry.name} (${clean(row[2]) || "aka"} ${alias})`, alias, entry.program);
+      if (entry && alias) {
+        addName(entNum, `${entry.name} (${clean(row[2]) || "aka"} ${alias})`, alias, entry.program);
+        entry.aliases.push(alias);
+      }
     }
   }
 
@@ -257,6 +273,27 @@ function buildList(files: Record<FileName, string | null>, fetchedAt: Date, url:
   let sampleEth: { address: Hex; listedName: string } | null = null;
   let sampleAny: { address: Hex; listedName: string } | null = null;
   const pattern = /Digital Currency Address - ([A-Za-z0-9]+) ([A-Za-z0-9]+)/g;
+  const browse: BrowseEntry[] = [];
+  let withCrypto = 0;
+  for (const [entNum, entry] of entries) {
+    // For the list browser: every crypto address it lists, whatever the chain.
+    const listedWallets: SanctionsEntry["wallets"] = [];
+    for (const match of entry.remarks.matchAll(pattern)) {
+      if (!listedWallets.some((w) => w.address === match[2])) listedWallets.push({ symbol: match[1], address: match[2] });
+    }
+    if (listedWallets.length > 0) withCrypto++;
+    browse.push({
+      id: entNum,
+      name: entry.name,
+      type: entry.type,
+      program: entry.program,
+      aliases: entry.aliases.slice(0, SHOWN_ALIASES),
+      aliasCount: entry.aliases.length,
+      wallets: listedWallets,
+      haystack: [entry.name, ...entry.aliases, ...listedWallets.map((w) => w.address)].join(" | ").toLowerCase(),
+    });
+  }
+  browse.sort((a, b) => a.name.localeCompare(b.name, "en"));
   for (const entry of entries.values()) {
     if (!entry.remarks.includes("Digital Currency Address")) continue;
     for (const match of entry.remarks.matchAll(pattern)) {
@@ -280,6 +317,8 @@ function buildList(files: Record<FileName, string | null>, fetchedAt: Date, url:
     wordWeights: Float32Array.from(words, weight),
     wallets,
     sampleWallet: sampleEth ?? sampleAny,
+    browse,
+    withCrypto,
   };
 }
 
@@ -475,6 +514,26 @@ export class Sanctions {
       walletHit: walletHit.hit,
       walletListedName: walletHit.listedName,
       outcome: nameHits.length > 0 || walletHit.hit ? "hit" : "clear",
+    };
+  }
+
+  /**
+   * A page of the list, for anyone to look through: the list is public, published by the U.S.
+   * Treasury. Every word of `q` must appear in the name, an alias or a listed crypto address.
+   */
+  browse({ q = "", cryptoOnly = false, offset = 0, limit = 40 }: { q?: string; cryptoOnly?: boolean; offset?: number; limit?: number }): SanctionsPage {
+    const list = this.requireList();
+    const words = q.toLowerCase().split(/\s+/).filter(Boolean).slice(0, 8);
+    const matches = list.browse.filter((e) => (!cryptoOnly || e.wallets.length > 0) && words.every((w) => e.haystack.includes(w)));
+    const start = Math.max(0, Math.min(offset, matches.length));
+    return {
+      list: this.info(),
+      query: q,
+      cryptoOnly,
+      total: matches.length,
+      withCrypto: list.withCrypto,
+      offset: start,
+      entries: matches.slice(start, start + Math.min(Math.max(limit, 1), 100)).map(({ haystack: _haystack, ...entry }) => entry),
     };
   }
 

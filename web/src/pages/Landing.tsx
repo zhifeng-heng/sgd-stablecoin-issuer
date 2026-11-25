@@ -1,13 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { PRESENTER_MODE } from "../api";
 import { markArrival } from "../arrival";
 import { amount, sgd } from "../format";
 import { navigate } from "../router";
 import { usePublicConfig } from "../useFlow";
 import { readReservesCents, readSupplyCents } from "../wallet";
 import { Icon, Orchid, type GlyphName } from "../components/Glyphs";
-import { SideBySide, ThemeSwitch } from "../components/Nav";
+import { ThemeSwitch } from "../components/Nav";
 
 /** The four doors. They orbit the coin; touching one dives straight through it to that page. */
 const DOORS: { to: string; icon: GlyphName; label: string; blurb: string }[] = [
@@ -304,7 +303,7 @@ export function LandingPage() {
       const t = e.target as HTMLElement | null;
       if (t?.closest("button, a, input, textarea, select, [contenteditable]")) return;
       e.preventDefault();
-      enterRef.current(PRESENTER_MODE ? "/demo" : "/partner");
+      enterRef.current("/demo");
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -668,7 +667,7 @@ export function LandingPage() {
         // The door being pointed at comes forward, whole and on top, wherever it is on the ring.
         const held = heldDoor.current === i;
         el.style.transform = `translate(${px.toFixed(1)}px, ${py.toFixed(1)}px) translate(-50%,-50%) scale(${(held ? 1.06 : 0.78 + s * 0.3).toFixed(3)})`;
-        el.style.opacity = front || held ? "1" : "0.55";
+        el.style.opacity = front || held ? "1" : "0.72"; // behind the coin: dimmer, still readable
         el.style.zIndex = held ? "9" : front ? "6" : "2";
         ctx.strokeStyle = `rgba(${pal.tether},${front ? 0.16 : 0.06})`;
         ctx.lineWidth = 0.7;
@@ -694,7 +693,7 @@ export function LandingPage() {
 
       <header className="ltop">
         <span className="lmark">
-          <Orchid size={32} />
+          <Orchid size={26} />
           {coinName}
         </span>
         <ThemeSwitch iconSize={19} />
@@ -782,20 +781,22 @@ export function LandingPage() {
               </motion.span>
             </AnimatePresence>
           </h1>
+          {/* Two sentences, one to a line: what it is, then where the name comes from. */}
           <p className="lsub">
-            {coinName} is a working stablecoin issuer you can run end to end. Real bank transfers, real sanctions
-            checks, real transactions, and cash you can verify behind every coin.
+            <span>{coinName} is a working stablecoin issuer you can run end to end.</span>
+            <span>
+              Its name comes from Vanda Miss Joaquim, Singapore's national flower: the orchid in its logo.
+            </span>
           </p>
         </div>
         <div className="lspace" aria-hidden="true" />
         <div className="lbottom">
-          <button type="button" className="lenter" onClick={() => enter(PRESENTER_MODE ? "/demo" : "/partner")}>
+          <button type="button" className="lenter" onClick={() => enter("/demo")}>
             Enter the demo
             <Icon name="arrow" size={18} />
           </button>
           <p className="lhint">
             press <kbd>Enter</kbd>, or step through anything in orbit
-            <SideBySide className="lpresent" />
           </p>
         </div>
       </div>

@@ -9,6 +9,10 @@ import { readPref, setStoryKey, useStaff, useStoryKey, writePref } from "../sess
 import { useDemo, type Demo } from "../useDemo";
 import { createWallet, signRedemptionPermit } from "../wallet";
 import { Books } from "../components/Books";
+import { ChainBadge } from "../components/ChainBadge";
+import { SanctionsListLink } from "../components/SanctionsList";
+import { TxLink } from "../components/TxLink";
+import { explorerName } from "../explorer";
 import { Icon, type GlyphName } from "../components/Glyphs";
 import { Nav, Waiting } from "../components/Nav";
 import { Balance, Blocks, Feed } from "../components/Panels";
@@ -113,7 +117,7 @@ function Approvals({ demo, act, item }: { demo: Demo; act: Action; item: Approva
               return (
                 <button
                   key={a.id}
-                  className={`btn big key${done ? " turned" : ""}`}
+                  className={`btn key${done ? " turned" : ""}`}
                   disabled={done || act.busy !== null || (demo.api.auth.kind === "presenter" && !APPROVER_TOKENS[a.id])}
                   onClick={() => act.run(`approve-${a.id}`, async () => void (await approve(a.id)))}
                 >
@@ -123,7 +127,7 @@ function Approvals({ demo, act, item }: { demo: Demo; act: Action; item: Approva
               );
             })
           : verdict && (
-              <button className="btn big key" disabled={!verdict.canApprove || act.busy !== null} onClick={() => act.run("approve", async () => void (await approve()))}>
+              <button className="btn key" disabled={!verdict.canApprove || act.busy !== null} onClick={() => act.run("approve", async () => void (await approve()))}>
                 <Icon name="keys" size={17} />
                 Approve as {staff!.user.displayName}
               </button>
@@ -153,7 +157,7 @@ function Story({ demo }: { demo: Demo }) {
   const [storyId, setStoryId] = useState<string | null>(() => readPref(STORY_PREF));
   const [name, setName] = useState(NAMES[0]);
   const [after, setAfter] = useState<"break" | "finale" | null>(null);
-  const [cheats, setCheats] = useState<{ unbacked?: EventMap["guard.unbacked_mint.rejected"]; listedId?: string; frozen?: boolean }>({});
+  const [cheats, setCheats] = useState<{ unbacked?: EventMap["guard.unbacked_mint.rejected"]; listedId?: string; frozen?: boolean; freezeTx?: string }>({});
 
   const customer: Customer | null = state.customers.find((c) => c.id === storyId) ?? null;
   const identity = customer ? demo.identities[customer.walletAddress.toLowerCase()] : undefined;
@@ -247,8 +251,8 @@ function Story({ demo }: { demo: Demo }) {
   const cheatFreeze = (freeze: boolean) =>
     act.run("freeze", async () => {
       if (!customer) return;
-      await (freeze ? demo.api.freeze(customer.walletAddress) : demo.api.unfreeze(customer.walletAddress));
-      setCheats((c) => ({ ...c, frozen: freeze }));
+      const { txHash } = await (freeze ? demo.api.freeze(customer.walletAddress) : demo.api.unfreeze(customer.walletAddress));
+      setCheats((c) => ({ ...c, frozen: freeze, freezeTx: txHash }));
     });
 
   const busy = act.busy !== null;
@@ -266,7 +270,7 @@ function Story({ demo }: { demo: Demo }) {
             <>
               A business wants Singapore dollars it can move on a blockchain. Before it holds a single coin, the issuer has
               to know who it is: its name and its wallet are checked against {config.sanctions.entryCount.toLocaleString("en-SG")} entries on the live{" "}
-              {config.sanctions.source} sanctions list.
+              <SanctionsListLink>{config.sanctions.source} sanctions list</SanctionsListLink>.
             </>
           }
         >
@@ -275,7 +279,7 @@ function Story({ demo }: { demo: Demo }) {
             <input value={name} onChange={(e) => setName(e.target.value)} autoComplete="off" disabled={busy} />
           </label>
           <div className="story-actions">
-            <button className="btn primary big" onClick={onboard} disabled={busy || !config.sanctions.loaded}>
+            <button className="btn primary" onClick={onboard} disabled={busy || !config.sanctions.loaded}>
               {act.busy === "onboard" ? "Opening their account and screening…" : "Onboard and screen them"}
               <Icon name="arrow" size={17} />
             </button>
@@ -304,7 +308,7 @@ function Story({ demo }: { demo: Demo }) {
           </Outcome>
           <Choices options={sizes} value={payCents} onChange={setPayCents} disabled={busy} />
           <div className="story-actions">
-            <button className="btn primary big" onClick={pay} disabled={busy || !identity}>
+            <button className="btn primary" onClick={pay} disabled={busy || !identity}>
               {act.busy === "pay" ? "Sending…" : `Send ${sgdShort(payCents)} from their bank`}
               <Icon name="arrow" size={17} />
             </button>
@@ -354,11 +358,11 @@ function Story({ demo }: { demo: Demo }) {
             </li>
             <li className={mint!.attestationTxHash ? "done" : ""}>
               <Icon name="check" size={15} />
-              Proof of cash on-chain {mint!.attestationTxHash && <span className="mono">{short(mint!.attestationTxHash, 6)}</span>}
+              Proof of cash on-chain {mint!.attestationTxHash && <TxLink hash={mint!.attestationTxHash} chain={config.chain} />}
             </li>
             <li className={mint!.mintTxHash ? "done" : ""}>
               <Icon name="check" size={15} />
-              Coins created {mint!.mintTxHash && <span className="mono">{short(mint!.mintTxHash, 6)}</span>}
+              Coins created {mint!.mintTxHash && <TxLink hash={mint!.mintTxHash} chain={config.chain} />}
             </li>
           </ul>
         </Card>
@@ -388,6 +392,14 @@ function Story({ demo }: { demo: Demo }) {
               {amount(held)} {symbol}
             </b>
             , read by this browser straight from the chain.
+            {mint!.mintTxHash && (
+              <>
+                {" "}
+                <TxLink hash={mint!.mintTxHash} chain={config.chain}>
+                  See the coins created on {explorerName(config.chain)}
+                </TxLink>
+              </>
+            )}
           </Outcome>
           <div className="story-choices" role="group" aria-label="How much to redeem">
             {[
@@ -402,7 +414,7 @@ function Story({ demo }: { demo: Demo }) {
             ))}
           </div>
           <div className="story-actions">
-            <button className="btn primary big" onClick={redeem} disabled={busy || held === 0 || !identity?.privateKey}>
+            <button className="btn primary" onClick={redeem} disabled={busy || held === 0 || !identity?.privateKey}>
               {act.busy === "redeem" ? "Signing in their wallet…" : `Sign and redeem ${sgdShort(redeemCents)}`}
               <Icon name="arrow" size={17} />
             </button>
@@ -431,11 +443,11 @@ function Story({ demo }: { demo: Demo }) {
             <ul className="story-ticks">
               <li className={redemption!.status !== "requested" ? "done" : ""}>
                 <Icon name="check" size={15} />
-                Coins collected and held by the issuer
+                Coins collected and held by the issuer {redemption!.collectTxHash && <TxLink hash={redemption!.collectTxHash} chain={config.chain} />}
               </li>
               <li className={["burned", "paid_out", "completed"].includes(redemption!.status) ? "done" : ""}>
                 <Icon name="check" size={15} />
-                Coins destroyed on-chain
+                Coins destroyed on-chain {redemption!.burnTxHash && <TxLink hash={redemption!.burnTxHash} chain={config.chain} />}
               </li>
               <li className={["paid_out", "completed"].includes(redemption!.status) ? "done" : ""}>
                 <Icon name="check" size={15} />
@@ -460,8 +472,16 @@ function Story({ demo }: { demo: Demo }) {
             </>
           }
         >
+          {redemption!.burnTxHash && (
+            <Outcome>
+              Destroyed on the public chain, for anyone to check:{" "}
+              <TxLink hash={redemption!.burnTxHash} chain={config.chain}>
+                See the coins destroyed on {explorerName(config.chain)}
+              </TxLink>
+            </Outcome>
+          )}
           <div className="story-actions">
-            <button className="btn primary big" onClick={() => setAfter("break")}>
+            <button className="btn primary" onClick={() => setAfter("break")}>
               Try to break it
               <Icon name="arrow" size={17} />
             </button>
@@ -496,6 +516,14 @@ function Story({ demo }: { demo: Demo }) {
                 <Outcome tone="stop">
                   Refused by the contract itself. Proven cash {sgd(cheats.unbacked.attestedReservesCents)}, coins {sgd(cheats.unbacked.totalSupplyCents)}: there is no room for a million more.{" "}
                   <span className="mono">{cheats.unbacked.revertReason}</span>
+                  {cheats.unbacked.txHash && (
+                    <>
+                      {" "}
+                      <TxLink hash={cheats.unbacked.txHash} chain={config.chain}>
+                        See the refused transaction
+                      </TxLink>
+                    </>
+                  )}
                 </Outcome>
               )}
             </div>
@@ -507,7 +535,8 @@ function Story({ demo }: { demo: Demo }) {
               {listed?.status === "blocked" && (
                 <Outcome tone="stop">
                   Blocked. Wallet <span className="mono">{short(listed.walletAddress, 5)}</span> is on the list
-                  {listed.screening?.walletListedName ? ` under “${listed.screening.walletListedName}”` : ""}. It got no deposit number, so it can never be paid a coin.
+                  {listed.screening?.walletListedName ? ` under “${listed.screening.walletListedName}”` : ""}. It got no deposit number, so it can never be paid a coin.{" "}
+                  <SanctionsListLink query={listed.walletAddress}>See it on the list</SanctionsListLink>
                 </Outcome>
               )}
             </div>
@@ -521,12 +550,20 @@ function Story({ demo }: { demo: Demo }) {
                   {cheats.frozen
                     ? `Frozen on-chain. ${customer!.legalName}'s coins cannot move until compliance lifts it: the power a court order needs.`
                     : "Unfrozen. The wallet works again."}
+                  {cheats.freezeTx && (
+                    <>
+                      {" "}
+                      <TxLink hash={cheats.freezeTx} chain={config.chain}>
+                        See it on {explorerName(config.chain)}
+                      </TxLink>
+                    </>
+                  )}
                 </Outcome>
               )}
             </div>
           </div>
           <div className="story-actions">
-            <button className="btn primary big" onClick={() => setAfter("finale")} disabled={busy}>
+            <button className="btn primary" onClick={() => setAfter("finale")} disabled={busy}>
               Finish
               <Icon name="arrow" size={17} />
             </button>
@@ -613,12 +650,15 @@ function Story({ demo }: { demo: Demo }) {
   );
 }
 
-/** The page's title and one line, as the issuer console and the partner portal have. */
-function DemoHead() {
+/** The page's title and one line, as the issuer console and the partner portal have; `aside` on the right. */
+function DemoHead({ aside }: { aside?: ReactNode }) {
   return (
-    <header className="page-head">
-      <h1>Guided demo</h1>
-      <p>The whole story, one press at a time: a partner joins, pays in cash, receives coins and cashes out.</p>
+    <header className={`page-head${aside ? " portal-head" : ""}`}>
+      <div>
+        <h1>Guided demo</h1>
+        <p>The whole story, one press at a time: a partner joins, pays in cash, receives coins and cashes out.</p>
+      </div>
+      {aside}
     </header>
   );
 }
@@ -632,7 +672,8 @@ function StoryPage({ auth }: { auth: Auth }) {
   return (
     <div className="app">
       <Nav />
-      <DemoHead />
+      {/* Which chain, said where the story starts: every coin in it is real on that chain. */}
+      <DemoHead aside={demo.state ? <ChainBadge demo={demo} /> : undefined} />
       {demo.state ? (
         <Story demo={demo} />
       ) : (

@@ -33,6 +33,7 @@ interface CustomerRow {
   limits: unknown;
   created_via: "showroom" | "admin";
   created_at: unknown;
+  archived_at: unknown;
 }
 
 interface WalletRow {
@@ -48,10 +49,12 @@ interface WalletRow {
 export interface CustomerRecord extends Customer {
   limits: SandboxLimits;
   createdVia: "showroom" | "admin";
+  /** Removed from the console's list, its keys switched off; its records stay (006_partner_archive.sql). */
+  archivedAt: string | null;
 }
 
 const COLUMNS =
-  "id, legal_name, country, wallet_address, bank_account_id, virtual_account_number, status, screening, limits, created_via, created_at";
+  "id, legal_name, country, wallet_address, bank_account_id, virtual_account_number, status, screening, limits, created_via, created_at, archived_at";
 const WALLET_COLUMNS = "customer_id, address, label, status, screening, created_at";
 
 const json = <T>(value: unknown): T => (typeof value === "string" ? JSON.parse(value) : value) as T;
@@ -115,13 +118,14 @@ export class Customers {
         createdAt: toIso(row.created_at),
         limits: this.limitsOf(row),
         createdVia: row.created_via,
+        archivedAt: row.archived_at ? toIso(row.archived_at) : null,
       };
     });
   }
 
   /** The shared Customer shape, without the internal extras. */
   static plain(customer: CustomerRecord): Customer {
-    const { limits: _limits, createdVia: _createdVia, ...rest } = customer;
+    const { limits: _limits, createdVia: _createdVia, archivedAt: _archivedAt, ...rest } = customer;
     return rest;
   }
 

@@ -6,6 +6,7 @@ import { errorText } from "../../api";
 import { mask, sgdShort, short, stamp, toCents } from "../../format";
 import { Link } from "../../router";
 import type { Demo } from "../../useDemo";
+import { TxLink } from "../../components/TxLink";
 import { Icon } from "../../components/Glyphs";
 import { Alert, CodeBlock, CopyButton, CopyField, InfoTip, Pill, useAction, WalletPill } from "../../components/ui";
 
@@ -279,112 +280,192 @@ function CreatePartner({ demo, onCreated, onCancel }: { demo: Demo; onCreated: (
   );
 }
 
+/** One partner: who it is, how it pays in, its wallets, and what an admin can do with it. */
+function PartnerRow({ demo, p, kind, onRotated, onChanged }: { demo: Demo; p: Partner; kind: "active" | "demo" | "removed"; onRotated: (p: Partner, key: string) => void; onChanged: () => void }) {
+  const act = useAction();
+  const [confirm, setConfirm] = useState<"rotate" | "remove" | null>(null);
+  return (
+    <li className={kind === "removed" ? "removed" : ""}>
+      <div className="partner-main">
+        <b>{p.name}</b>
+        <span className="mono">{p.id}</span>
+        {kind === "removed" ? <span className="chip">Removed {p.archivedAt ? stamp(p.archivedAt) : ""}</span> : <WalletPill status={p.status} />}
+      </div>
+      <dl className="facts">
+        <div>
+          <dt>Country</dt>
+          <dd>{p.country}</dd>
+        </div>
+        <div>
+          <dt>
+            Pays in to
+            <InfoTip about="the pay-in number">
+              A number at the trust bank that belongs to this partner alone. Money sent to it lands in the trust
+              account, is matched to this partner, and becomes coins in their first wallet.
+            </InfoTip>
+          </dt>
+          <dd className="mono">{p.bank.standingVirtualAccountNumber ?? "none"}</dd>
+        </div>
+        <div>
+          <dt>
+            Their bank account
+            <InfoTip about="their bank account">
+              The partner's own account. Their payments come from it, and their cash-outs are paid back into it.
+            </InfoTip>
+          </dt>
+          <dd className="mono">{p.bank.accountId}</dd>
+        </div>
+        <div>
+          <dt>Created</dt>
+          <dd>{stamp(p.createdAt)}</dd>
+        </div>
+      </dl>
+      {p.wallets.length > 0 && (
+        <ul className="wallet-chips">
+          {p.wallets.map((w) => (
+            <li key={w.address}>
+              <TxLink hash={w.address} address chain={demo.state!.config.chain} />
+              {w.label && <span>{w.label}</span>}
+              <WalletPill status={w.status} />
+            </li>
+          ))}
+        </ul>
+      )}
+      {act.error && <Alert text={act.error} onClose={act.clear} />}
+      <div className="actions">
+        {confirm === "rotate" && (
+          <>
+            <span className="hint">The current key stops working at once.</span>
+            <button
+              className="btn danger small"
+              disabled={act.busy !== null}
+              onClick={() =>
+                act.run(`rotate-${p.id}`, async () => {
+                  const res = await demo.api.rotateKey(p.id);
+                  setConfirm(null);
+                  onRotated(p, res.apiKey);
+                })
+              }
+            >
+              {act.busy === `rotate-${p.id}` ? "Rotating…" : "Rotate now"}
+            </button>
+            <button className="btn ghost small" onClick={() => setConfirm(null)}>
+              Cancel
+            </button>
+          </>
+        )}
+        {confirm === "remove" && (
+          <>
+            <span className="hint">
+              {kind === "demo" ? "It leaves this list." : "Its API key stops working and it leaves this list."} Its payments and books stay on record.
+            </span>
+            <button
+              className="btn danger small"
+              disabled={act.busy !== null}
+              onClick={() =>
+                act.run(`remove-${p.id}`, async () => {
+                  await demo.api.archivePartner(p.id);
+                  setConfirm(null);
+                  onChanged();
+                })
+              }
+            >
+              {act.busy === `remove-${p.id}` ? "Removing…" : "Remove now"}
+            </button>
+            <button className="btn ghost small" onClick={() => setConfirm(null)}>
+              Cancel
+            </button>
+          </>
+        )}
+        {confirm === null && kind === "removed" && (
+          <>
+            <button
+              className="btn small"
+              disabled={act.busy !== null}
+              onClick={() =>
+                act.run(`restore-${p.id}`, async () => {
+                  await demo.api.restorePartner(p.id);
+                  onChanged();
+                })
+              }
+            >
+              {act.busy === `restore-${p.id}` ? "Restoring…" : "Restore"}
+            </button>
+            {p.createdVia !== "showroom" && <span className="hint">Its old key stays off: after restoring, rotate one to let it back in.</span>}
+          </>
+        )}
+        {confirm === null && kind !== "removed" && (
+          <>
+            {kind === "active" && (
+              <button className="btn small" onClick={() => setConfirm("rotate")}>
+                <Icon name="keys" size={14} />
+                Rotate API key
+              </button>
+            )}
+            <button className="btn ghost small" onClick={() => setConfirm("remove")}>
+              <Icon name="trash" size={14} />
+              Remove
+            </button>
+          </>
+        )}
+      </div>
+    </li>
+  );
+}
+
+/**
+ * The partners, in three groups: the ones an admin made and handed a key; the ones guided-demo runs
+ * onboarded (folded, since anyone can start a run); and the removed, whose records stay.
+ */
 function PartnerList({
   demo,
   partners,
   onRotated,
+  onChanged,
   action,
 }: {
   demo: Demo;
   partners: Partner[] | null;
   onRotated: (p: Partner, key: string) => void;
+  onChanged: () => void;
   action: ReactNode;
 }) {
-  const act = useAction();
-  const [confirm, setConfirm] = useState<string | null>(null);
-
   if (!partners) return <p className="empty">Loading partners…</p>;
-  if (partners.length === 0) {
-    return <p className="empty">No partners yet. Add one above. Its API key is shown once, right after it is created.</p>;
-  }
+  const active = partners.filter((p) => !p.archivedAt && p.createdVia !== "showroom");
+  const fromDemo = partners.filter((p) => !p.archivedAt && p.createdVia === "showroom");
+  const removed = partners.filter((p) => p.archivedAt);
+  const row = (p: Partner, kind: "active" | "demo" | "removed") => <PartnerRow key={p.id} demo={demo} p={p} kind={kind} onRotated={onRotated} onChanged={onChanged} />;
   return (
     <div className="card">
       <header className="admin-head">
         <h3>
-          Partners <span className="admin-count">{partners.length}</span>
+          Partners <span className="admin-count">{active.length}</span>
         </h3>
         {action}
       </header>
-      {act.error && <Alert text={act.error} onClose={act.clear} />}
-      <ul className="partner-list">
-        {partners.map((p) => (
-          <li key={p.id}>
-            <div className="partner-main">
-              <b>{p.name}</b>
-              <span className="mono">{p.id}</span>
-              <WalletPill status={p.status} />
-            </div>
-            <dl className="facts">
-              <div>
-                <dt>Country</dt>
-                <dd>{p.country}</dd>
-              </div>
-              <div>
-                <dt>
-                  Pays in to
-                  <InfoTip about="the pay-in number">
-                    A number at the trust bank that belongs to this partner alone. Money sent to it lands in the trust
-                    account, is matched to this partner, and becomes coins in their first wallet.
-                  </InfoTip>
-                </dt>
-                <dd className="mono">{p.bank.standingVirtualAccountNumber ?? "none"}</dd>
-              </div>
-              <div>
-                <dt>
-                  Their bank account
-                  <InfoTip about="their bank account">
-                    The partner's own account. Their payments come from it, and their cash-outs are paid back into it.
-                  </InfoTip>
-                </dt>
-                <dd className="mono">{p.bank.accountId}</dd>
-              </div>
-              <div>
-                <dt>Created</dt>
-                <dd>{stamp(p.createdAt)}</dd>
-              </div>
-            </dl>
-            {p.wallets.length > 0 && (
-              <ul className="wallet-chips">
-                {p.wallets.map((w) => (
-                  <li key={w.address}>
-                    <span className="mono">{short(w.address)}</span>
-                    {w.label && <span>{w.label}</span>}
-                    <WalletPill status={w.status} />
-                  </li>
-                ))}
-              </ul>
-            )}
-            <div className="actions">
-              {confirm === p.id ? (
-                <>
-                  <span className="hint">The current key stops working at once.</span>
-                  <button
-                    className="btn danger small"
-                    disabled={act.busy !== null}
-                    onClick={() =>
-                      act.run(`rotate-${p.id}`, async () => {
-                        const res = await demo.api.rotateKey(p.id);
-                        setConfirm(null);
-                        onRotated(p, res.apiKey);
-                      })
-                    }
-                  >
-                    {act.busy === `rotate-${p.id}` ? "Rotating…" : "Rotate now"}
-                  </button>
-                  <button className="btn ghost small" onClick={() => setConfirm(null)}>
-                    Cancel
-                  </button>
-                </>
-              ) : (
-                <button className="btn small" onClick={() => setConfirm(p.id)}>
-                  <Icon name="keys" size={14} />
-                  Rotate API key
-                </button>
-              )}
-            </div>
-          </li>
-        ))}
-      </ul>
+      {active.length === 0 ? (
+        <p className="empty">No partners yet. Add one above. Its API key is shown once, right after it is created.</p>
+      ) : (
+        <ul className="partner-list">{active.map((p) => row(p, "active"))}</ul>
+      )}
+      {fromDemo.length > 0 && (
+        <details className="partner-group">
+          <summary>
+            From guided-demo runs <span className="admin-count">{fromDemo.length}</span>
+            <small>Onboarded by whoever ran the guided demo. They have no API key.</small>
+          </summary>
+          <ul className="partner-list">{fromDemo.map((p) => row(p, "demo"))}</ul>
+        </details>
+      )}
+      {removed.length > 0 && (
+        <details className="partner-group">
+          <summary>
+            Removed <span className="admin-count">{removed.length}</span>
+            <small>Off the list with their keys switched off. Their payments and books stay on record.</small>
+          </summary>
+          <ul className="partner-list">{removed.map((p) => row(p, "removed"))}</ul>
+        </details>
+      )}
     </div>
   );
 }
@@ -422,6 +503,7 @@ export function Partners({ demo }: { demo: Demo }) {
   const [creds, setCreds] = useState<PartnerCredentials | null>(null);
   const [rotated, setRotated] = useState<{ partner: Partner; apiKey: string } | null>(null);
   const [adding, setAdding] = useState(false);
+  const [changed, setChanged] = useState(0);
   const lastSeq = demo.state!.lastSeq;
 
   useEffect(() => {
@@ -437,7 +519,7 @@ export function Partners({ demo }: { demo: Demo }) {
     return () => {
       cancelled = true;
     };
-  }, [demo.api, lastSeq, creds]);
+  }, [demo.api, lastSeq, creds, changed]);
 
   return (
     <div className="admin-stack">
@@ -446,7 +528,7 @@ export function Partners({ demo }: { demo: Demo }) {
         <RotatedKey partner={rotated.partner} apiKey={rotated.apiKey} config={demo.state!.config} onDone={() => setRotated(null)} />
       )}
       {/* The list is what an admin comes for; the form opens on request, or by itself when there is no one yet. */}
-      {(adding || partners?.length === 0) && (
+      {(adding || partners?.filter((p) => !p.archivedAt && p.createdVia !== "showroom").length === 0) && (
         <CreatePartner
           demo={demo}
           onCreated={(c) => {
@@ -461,9 +543,10 @@ export function Partners({ demo }: { demo: Demo }) {
         demo={demo}
         partners={partners}
         onRotated={(partner, apiKey) => setRotated({ partner, apiKey })}
+        onChanged={() => setChanged((n) => n + 1)}
         action={
           !adding && (
-            <button type="button" className="btn primary small" onClick={() => setAdding(true)}>
+            <button type="button" className="btn primary" onClick={() => setAdding(true)}>
               <Icon name="plus" size={14} />
               Add a partner
             </button>

@@ -131,7 +131,13 @@ export function useDemo(auth: Auth): Demo {
         setState(first);
         setEvents(first.recentEvents);
         remember(first.recentEvents);
-        setBlocks([first.latestBlock]);
+        // Signing in as someone else re-reads the snapshot under the new login; the blocks already
+        // seen stay, so the strip does not start over.
+        setBlocks((prev) =>
+          prev.some((b) => b.number === first.latestBlock.number)
+            ? prev
+            : trimBlocks([...prev, first.latestBlock].sort((a, b) => a.number - b.number), ours.current, MAX_BLOCKS),
+        );
         seq.current = first.lastSeq;
         booted.current = true;
         setLink("live");

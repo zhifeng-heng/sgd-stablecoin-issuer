@@ -2,8 +2,9 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import type { MintStatus, RedemptionStatus } from "../../../shared/types";
 import type { StepState, WalletStatus } from "../../../shared/api-v1";
 import { errorText } from "../api";
-import { HEX_RUN, prose, short } from "../format";
+import { HEX_RUN, prose } from "../format";
 import { Icon, type GlyphName } from "./Glyphs";
+import { TxLink } from "./TxLink";
 
 /* ───────────── Copy, with a fallback when the browser refuses the clipboard ───────────── */
 
@@ -251,6 +252,10 @@ export const STEP_WORDS: Record<StepState, [string, Tone]> = {
  * A sentence written by the backend, made readable: times in local time, and every full address or
  * transaction hash shortened to 0x1234…abcd with the full value in a tooltip.
  */
+/**
+ * A sentence from the issuer, made readable: dates become local, and every transaction hash and
+ * wallet address becomes a short link to the chain's explorer (plain short text where there is none).
+ */
 export function Prose({ text }: { text: string }) {
   const readable = prose(text);
   const parts: ReactNode[] = [];
@@ -258,11 +263,7 @@ export function Prose({ text }: { text: string }) {
   for (const m of readable.matchAll(HEX_RUN)) {
     const at = m.index ?? 0;
     if (at > last) parts.push(readable.slice(last, at));
-    parts.push(
-      <span key={at} className="hex" title={m[0]}>
-        {short(m[0])}
-      </span>,
-    );
+    parts.push(<TxLink key={at} hash={m[0]} address={m[0].length === 42} />);
     last = at + m[0].length;
   }
   if (last < readable.length) parts.push(readable.slice(last));

@@ -452,6 +452,19 @@ async function main() {
 
   server.get("/api/sanctions/sample-listed-wallet", async () => sanctions.sampleListedWallet());
 
+  // The sanctions list itself, to look through: public data, so no sign-in. Searching is a scan of
+  // memory, but it is still limited per address like every other public read that does work.
+  server.get<{ Querystring: { q?: string; crypto?: string; offset?: string; limit?: string } }>("/api/sanctions/list", async (request) => {
+    limiter.hit(`sanctions-list:${request.ip}`, 120, "to search the sanctions list from this address");
+    const { q = "", crypto, offset, limit } = request.query;
+    return sanctions.browse({
+      q: String(q).slice(0, 120),
+      cryptoOnly: crypto === "1" || crypto === "true",
+      offset: Number.parseInt(offset ?? "0", 10) || 0,
+      limit: Number.parseInt(limit ?? "40", 10) || 40,
+    });
+  });
+
   /* ───────────── Approvals (officers) ───────────── */
 
   server.get("/api/approvals", async (request) => {
@@ -505,6 +518,16 @@ async function main() {
   server.get("/api/partners", async (request) => {
     await auth.requireAdmin(request);
     return { partners: await partners.list() };
+  });
+
+  server.post<{ Params: { id: string } }>("/api/partners/:id/archive", async (request) => {
+    await auth.requireAdmin(request);
+    return { partner: await partners.archive(request.params.id) };
+  });
+
+  server.post<{ Params: { id: string } }>("/api/partners/:id/restore", async (request) => {
+    await auth.requireAdmin(request);
+    return { partner: await partners.restore(request.params.id) };
   });
 
   server.post<{ Params: { id: string } }>("/api/partners/:id/api-keys", async (request, reply) => {

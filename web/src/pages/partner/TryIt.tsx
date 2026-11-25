@@ -9,6 +9,7 @@ import { useFlow, useNow } from "../../useFlow";
 import { createWallet, loadBrowserWallets, saveBrowserWallet, signRedemptionPermit, type BrowserWallet } from "../../wallet";
 import { Icon } from "../../components/Glyphs";
 import { Alert, CopyButton, Pill, StatusPill, useAction, WalletPill } from "../../components/ui";
+import { SanctionsListLink } from "../../components/SanctionsList";
 import { FlowLine } from "../tracker/FlowLine";
 import type { PartnerLoad } from "./usePartner";
 
@@ -331,7 +332,7 @@ export function TryIt({ load, config }: { load: PartnerLoad; config: PublicConfi
               </p>
               {registered?.status === "active" ? (
                 <Happened>
-                  The address was checked against the OFAC sanctions list and cleared. Its private key never left this browser.
+                  The address was checked against the <SanctionsListLink>OFAC sanctions list</SanctionsListLink> and cleared. Its private key never left this browser.
                 </Happened>
               ) : (
                 <p className="fine">Made in this browser. Its private key stays here and is never sent anywhere.</p>

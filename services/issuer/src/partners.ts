@@ -42,6 +42,8 @@ export class Partners {
       },
       limits: customer.limits,
       createdAt: customer.createdAt,
+      createdVia: customer.createdVia,
+      archivedAt: customer.archivedAt,
     };
   }
 
@@ -74,14 +76,39 @@ export class Partners {
     return this.app.db.tx((q) => this.issueKey(customerId, q));
   }
 
-  /** The partner a presented API key belongs to, or null. */
+  /** The partner a presented API key belongs to, or null. A removed partner's keys open nothing. */
   async authenticate(apiKey: string): Promise<string | null> {
     if (!apiKey.startsWith(KEY_PREFIX) || apiKey.length > 200) return null;
     const { rows } = await this.app.db.query<{ customer_id: string }>(
-      "SELECT customer_id FROM api_keys WHERE key_hash = $1 AND revoked_at IS NULL",
+      `SELECT k.customer_id FROM api_keys k JOIN customers c ON c.id = k.customer_id
+       WHERE k.key_hash = $1 AND k.revoked_at IS NULL AND c.archived_at IS NULL`,
       [sha256(apiKey)],
     );
     return rows[0]?.customer_id ?? null;
+  }
+
+  /* ───────────── Remove and restore ───────────── */
+
+  /**
+   * Removes a partner: its API keys stop working at once and it leaves the console's list. Nothing
+   * is deleted: an issuer keeps its records, so its payments, ledger lines and events stay.
+   */
+  async archive(customerId: string): Promise<Partner> {
+    await this.customers.get(customerId); // 404 for an unknown partner
+    await this.app.db.tx(async (q) => {
+      await q.query("UPDATE customers SET archived_at = clock_timestamp() WHERE id = $1 AND archived_at IS NULL", [customerId]);
+      await q.query("UPDATE api_keys SET revoked_at = clock_timestamp() WHERE customer_id = $1 AND revoked_at IS NULL", [customerId]);
+    });
+    this.app.log(`partner ${customerId} removed: keys revoked, records kept`);
+    return this.get(customerId);
+  }
+
+  /** Puts a removed partner back on the list. Its old keys stay off: rotate one to let it back in. */
+  async restore(customerId: string): Promise<Partner> {
+    await this.customers.get(customerId);
+    await this.app.db.query("UPDATE customers SET archived_at = NULL WHERE id = $1", [customerId]);
+    this.app.log(`partner ${customerId} restored`);
+    return this.get(customerId);
   }
 
   /* ───────────── Create ───────────── */

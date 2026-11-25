@@ -6,6 +6,8 @@ import { amount, clock, plural, sgd, short } from "../format";
 import { approverLabel } from "../approvals";
 import { trackerHref, TrackerLink } from "../router";
 import { Icon, Orchid } from "./Glyphs";
+import { SanctionsListLink } from "./SanctionsList";
+import { TxLink } from "./TxLink";
 import { Pill } from "./ui";
 
 type Flow =
@@ -251,7 +253,9 @@ function StationDetail({ index, flow, demo }: { index: number; flow: Flow | null
     return config.sanctions.loaded ? (
       <>
         <div className="st-value">{config.sanctions.entryCount.toLocaleString("en-SG")}</div>
-        <div className="st-note">sanctioned names on the live {config.sanctions.source} list</div>
+        <div className="st-note">
+          sanctioned names on the live <SanctionsListLink>{config.sanctions.source} list</SanctionsListLink>
+        </div>
       </>
     ) : (
       <div className="st-note bad">Sanctions list not loaded. Issuance is blocked until it is.</div>
@@ -314,11 +318,18 @@ function StationDetail({ index, flow, demo }: { index: number; flow: Flow | null
         <ul className="st-checks">
           <li className={m.attestationTxHash ? "ok" : "wait"}>
             <Icon name={m.attestationTxHash ? "check" : "scale"} size={13} />
-            Proof of cash {m.attestationTxHash ? "published" : "not yet published"}
+            Proof of cash {m.attestationTxHash ? <TxLink hash={m.attestationTxHash} chain={config.chain}>published</TxLink> : "not yet published"}
           </li>
           <li className={m.mintBlockNumber !== null ? "ok" : "wait"}>
             <Icon name={m.mintBlockNumber !== null ? "check" : "cube"} size={13} />
-            {m.mintBlockNumber !== null ? `Coins created in block ${m.mintBlockNumber}` : "Coins not yet created"}
+            {m.mintBlockNumber !== null ? (
+              <>
+                Coins created in{" "}
+                {m.mintTxHash ? <TxLink hash={m.mintTxHash} chain={config.chain}>block {m.mintBlockNumber}</TxLink> : `block ${m.mintBlockNumber}`}
+              </>
+            ) : (
+              "Coins not yet created"
+            )}
           </li>
         </ul>
       );
@@ -329,11 +340,18 @@ function StationDetail({ index, flow, demo }: { index: number; flow: Flow | null
         <ul className="st-checks">
           <li className={r.collectTxHash ? "ok" : "wait"}>
             <Icon name={r.collectTxHash ? "check" : "wallet"} size={13} />
-            Coins {r.collectTxHash ? "collected" : "not yet collected"}
+            Coins {r.collectTxHash ? <TxLink hash={r.collectTxHash} chain={config.chain}>collected</TxLink> : "not yet collected"}
           </li>
           <li className={r.burnBlockNumber !== null ? "ok" : "wait"}>
             <Icon name={r.burnBlockNumber !== null ? "check" : "cube"} size={13} />
-            {r.burnBlockNumber !== null ? `Coins destroyed in block ${r.burnBlockNumber}` : "Coins not yet destroyed"}
+            {r.burnBlockNumber !== null ? (
+              <>
+                Coins destroyed in{" "}
+                {r.burnTxHash ? <TxLink hash={r.burnTxHash} chain={config.chain}>block {r.burnBlockNumber}</TxLink> : `block ${r.burnBlockNumber}`}
+              </>
+            ) : (
+              "Coins not yet destroyed"
+            )}
           </li>
         </ul>
       );

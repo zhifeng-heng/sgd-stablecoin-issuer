@@ -5,6 +5,8 @@ import { amount, clock, sgd } from "../../format";
 import { Link } from "../../router";
 import { oneStop } from "../../copy";
 import { Books } from "../../components/Books";
+import { SanctionsListLink } from "../../components/SanctionsList";
+import { ChainBadge } from "../../components/ChainBadge";
 import { Icon, type GlyphName } from "../../components/Glyphs";
 import { Balance, Blocks, Feed } from "../../components/Panels";
 import { Stage } from "../../components/Stage";
@@ -16,14 +18,10 @@ function LiveBar({ demo }: { demo: Demo }) {
   const state = demo.state!;
   const { config } = state;
   const [open, setOpen] = useState(false);
-  const block = demo.blocks.length ? demo.blocks[demo.blocks.length - 1].number : state.latestBlock.number;
 
   return (
     <header className="top slim">
-      <span className={`live ${demo.link}`}>
-        <i aria-hidden="true" />
-        {demo.link === "live" ? `${config.chain.name} · block ${block.toLocaleString("en-SG")}` : "Reconnecting to the issuer…"}
-      </span>
+      <ChainBadge demo={demo} />
       <button className="btn ghost small" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
         <Icon name="eye" size={15} />
         What is real here?
@@ -52,10 +50,15 @@ function LiveBar({ demo }: { demo: Demo }) {
               ))}
             </ul>
             <p className="mono">
-              Contract {config.token.address} · chain id {config.chain.id} · sanctions list{" "}
-              {config.sanctions.loaded
-                ? `${config.sanctions.entryCount.toLocaleString("en-SG")} entries fetched ${config.sanctions.fetchedAt ? new Date(config.sanctions.fetchedAt).toLocaleString("en-SG") : ""}`
-                : "not loaded"}
+              Contract {config.token.address} · chain id {config.chain.id} ·{" "}
+              {config.sanctions.loaded ? (
+                <>
+                  <SanctionsListLink>sanctions list</SanctionsListLink>{" "}
+                  {`${config.sanctions.entryCount.toLocaleString("en-SG")} entries fetched ${config.sanctions.fetchedAt ? new Date(config.sanctions.fetchedAt).toLocaleString("en-SG") : ""}`}
+                </>
+              ) : (
+                "sanctions list not loaded"
+              )}
             </p>
           </motion.div>
         )}
@@ -177,8 +180,9 @@ export function Overview({ demo }: { demo: Demo }) {
 export function BooksTab({ demo }: { demo: Demo }) {
   return (
     <div className="console-overview">
-      <Books demo={demo} keys={false} />
+      {/* The public record first: the real blocks of the public chain, ours coloured, each one a link. */}
       <Blocks demo={demo} />
+      <Books demo={demo} keys={false} />
     </div>
   );
 }

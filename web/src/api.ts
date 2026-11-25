@@ -12,6 +12,7 @@ import type {
   Hex,
   MintRequest,
   Redemption,
+  SanctionsPage,
 } from "../../shared/types";
 import type {
   ApiRequestRecord,
@@ -31,7 +32,7 @@ import type {
   WebhookEndpoint,
 } from "../../shared/api-v1";
 import { uuid } from "./format";
-import { clearStaff } from "./session";
+import { clearStaff, getStaff } from "./session";
 
 const env = import.meta.env;
 const trimSlash = (url: string) => url.replace(/\/+$/, "");
@@ -185,13 +186,17 @@ export interface ApprovalQueue {
   redemptions: Redemption[];
 }
 
-/** The issuer's internal API (/api), as staff or as the presenter. A 401 ends the staff session. */
+/**
+ * The issuer's internal API (/api), as staff or as the presenter. A 401 ends the staff session, but
+ * only the one that was refused: a request still in flight with a login just switched away from (and
+ * signed out) must not end the login that replaced it.
+ */
 export function issuerApi(auth: Auth) {
   const send = async <T>(path: string, purpose: Purpose, init: CallInit = {}): Promise<T> => {
     try {
       return await call<T>(ISSUER_URL, path, { ...init, headers: { ...authHeaders(auth, purpose), ...(init.headers ?? {}) } });
     } catch (e) {
-      if (auth.kind === "staff" && e instanceof ApiFailure && e.status === 401) clearStaff();
+      if (auth.kind === "staff" && e instanceof ApiFailure && e.status === 401 && getStaff()?.token === auth.token) clearStaff();
       throw e;
     }
   };
@@ -251,6 +256,9 @@ export function issuerApi(auth: Auth) {
     partners: () => send<{ partners: Partner[] }>("/api/partners", "admin"),
     createPartner: (body: CreatePartnerBody) => post<PartnerCredentials>("/api/partners", body, "admin"),
     rotateKey: (id: string) => post<{ apiKey: string; prefix: string }>(`/api/partners/${id}/api-keys`, {}, "admin"),
+    /** Off the list, its keys switched off; its records stay. Restore puts it back (with no working key). */
+    archivePartner: (id: string) => post<{ partner: Partner }>(`/api/partners/${id}/archive`, {}, "admin"),
+    restorePartner: (id: string) => post<{ partner: Partner }>(`/api/partners/${id}/restore`, {}, "admin"),
   };
 }
 
@@ -293,6 +301,12 @@ export const publicApi = {
     `${STREAM_URL}/v1/flows/${encodeURIComponent(id)}/stream?t=${encodeURIComponent(t)}`,
   docsUrl: `${ISSUER_URL}/v1/docs`,
   openApiUrl: `${ISSUER_URL}/v1/openapi.json`,
+  /** The sanctions list the issuer screens against, to look through. */
+  sanctionsList: ({ q = "", crypto = false, offset = 0, limit = 40 }: { q?: string; crypto?: boolean; offset?: number; limit?: number }) =>
+    call<SanctionsPage>(
+      ISSUER_URL,
+      `/api/sanctions/list?${new URLSearchParams({ q, crypto: crypto ? "1" : "0", offset: String(offset), limit: String(limit) })}`,
+    ),
 };
 
 /* ───────────────────────── Partner API (/v1, Bearer API key) ───────────────────────── */

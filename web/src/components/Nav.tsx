@@ -3,9 +3,9 @@ import { ApiFailure, errorText, staffAuth, ISSUER_URL } from "../api";
 import { Link, useLocation } from "../router";
 import { setStaff, setTheme, useTheme, type ThemeChoice } from "../session";
 import { usePublicConfig } from "../useFlow";
-import { resumeAutoSignIn, usePresenter } from "../presenter";
+import { autoSignIn, resumeAutoSignIn, usePresenter } from "../presenter";
 import { openSideBySide, SIDE, SIDE_HOME, type Side } from "../side";
-import { AccountMenu, PresenterUnlock, QuickSignIn } from "./Account";
+import { AccountMenu, AutoSwitch, PresenterUnlock, QuickSignIn, useCandidates } from "./Account";
 import { Icon, Orchid, UiScale } from "./Glyphs";
 import { ResetData } from "./ResetData";
 
@@ -32,7 +32,7 @@ export function ThemeSwitch({ iconSize = 15 }: { iconSize?: number }) {
           type="button"
           className="theme-opt"
           aria-pressed={theme === choice}
-          title={label}
+          data-tip={label}
           onClick={() => setTheme(choice)}
         >
           <Icon name={icon} size={iconSize} />
@@ -60,7 +60,8 @@ export function SideBySide({ className = "btn tiny ghost" }: { className?: strin
       <button
         type="button"
         className={className}
-        title="Open the partner's screen and the issuer's screen as two windows, side by side"
+        data-tip="Opens two windows, side by side: the partner's screen and the issuer's, each signed in. Act in one, watch the other react."
+        data-tip-wide=""
         onClick={() => {
           const opened = openSideBySide(kit);
           setBlocked(!opened.partner || !opened.issuer);
@@ -142,10 +143,14 @@ export function Nav() {
  * demo, or a hosted copy whose presenter typed the code) it opens with one button per staff login
  * instead, `roles` being the roles that can use the page asking.
  */
-export function LoginForm({ title, why, roles }: { title: string; why: ReactNode; roles?: string[] }) {
+export function LoginForm({ title, why, roles, className = "" }: { title: string; why: ReactNode; roles?: string[]; className?: string }) {
   const { kit, loading, builtIn } = usePresenter();
   const [wantTyped, setTyped] = useState(false);
   const typed = !kit || wantTyped;
+  // With the presenter kit this page signs in by itself: say so in one line instead of the whole card.
+  const candidates = useCandidates(roles);
+  const [autoFailed, setAutoFailed] = useState(false);
+  const autoNow = !typed && !autoFailed && candidates.length > 0 && autoSignIn("staff");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
@@ -174,15 +179,17 @@ export function LoginForm({ title, why, roles }: { title: string; why: ReactNode
     }
   };
 
+  if (autoNow) return <AutoSwitch roles={roles} onFail={() => setAutoFailed(true)} />;
+
   return (
-    <section className="login card" aria-labelledby="login-title">
+    <section className={`login card ${className}`.trim()} aria-labelledby="login-title">
       <Orchid size={40} />
       <h1 id="login-title">{title}</h1>
       <p className="hint">{why}</p>
       {loading && !kit && <p className="fine">Checking this browser's presenter code…</p>}
       {!typed && (
         <>
-          <QuickSignIn roles={roles} auto />
+          <QuickSignIn roles={roles} />
           <button type="button" className="linkish" onClick={() => setTyped(true)}>
             Use a username and password instead
           </button>

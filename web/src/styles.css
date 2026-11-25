@@ -24,8 +24,10 @@
   /* Text */
   --ink: #0f1a16;
   --ink-2: #4a5852;
-  --ink-3: #66746e;
+  --ink-3: #5f6d67;
   --on-fill: #ffffff;
+  /* White on the mint green is 3.4:1; on this deeper green it is 5.4:1. Dark keeps the mint (dark text). */
+  --primary-fill: var(--coin-ink);
 
   /* The coin, and the brand */
   --coin: #0e9f62;
@@ -49,6 +51,11 @@
   --shadow: 0 1px 2px rgba(15, 26, 22, 0.06);
   --shadow-pop: 0 7px 25px rgba(15, 26, 22, 0.12);
   --focus: var(--coin-ink);
+
+  /* Tooltips: a small raised card, the same in every tooltip */
+  --tip-bg: #ffffff;
+  --tip-line: rgba(15, 26, 22, 0.14);
+  --tip-shadow: 0 10px 28px rgba(15, 26, 22, 0.16), 0 1px 3px rgba(15, 26, 22, 0.08);
 
   --font-display: "Plus Jakarta Sans Variable", "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-body: "Plus Jakarta Sans Variable", "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -83,8 +90,8 @@
 
   /* Text: 16:1, 9:1 and 5.8:1 on a surface. */
   --ink: #e9f0ec;
-  --ink-2: #a8b8b1;
-  --ink-3: #82948c;
+  --ink-2: #c0ccc6;
+  --ink-3: #9eada6;
 
   /* On dark, fills are luminous and the text on them is dark: white on a green deep enough to hold
      it is only 3.2:1, while dark ink on this emerald is 9.9:1. Same hue as the light theme's green,
@@ -96,7 +103,7 @@
 
   /* Cash */
   --cash: #6aa5ff;
-  --cash-ink: #85b4f7;
+  --cash-ink: #a6c4f8;
   --cash-soft: #101f36;
 
   /* Status */
@@ -104,13 +111,17 @@
   --wait-ink: #f0b94a;
   --wait-soft: #2a2110;
   --danger: #ff6b81;
-  --danger-ink: #ff8396;
+  --danger-ink: #ffa3b0;
   --danger-soft: #33141d;
 
   /* Depth: on dark, shadow alone cannot separate surfaces, so it is deeper and the lines do more */
   --shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
   --shadow-pop: 0 9px 30.5px rgba(0, 0, 0, 0.6);
   --focus: #5ee6ab;
+
+  --tip-bg: #1c2724;
+  --tip-line: rgba(255, 255, 255, 0.13);
+  --tip-shadow: 0 12px 32px rgba(0, 0, 0, 0.6), 0 1px 3px rgba(0, 0, 0, 0.5);
 }
 
 *,
@@ -161,7 +172,8 @@ code,
 kbd,
 .mono {
   font-family: var(--font-mono);
-  font-size: 0.88em;
+  /* JetBrains Mono reads smaller than the body face at the same size: never below 12px. */
+  font-size: max(12px, 0.92em);
   overflow-wrap: anywhere;
 }
 kbd {
@@ -437,6 +449,112 @@ main {
   font-size: inherit;
 }
 
+/* A transaction or wallet on the public explorer, inside a sentence (TxLink) */
+.tx-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-family: var(--font-mono);
+  font-size: 0.92em;
+  color: var(--coin-ink);
+  text-decoration: none;
+  border-bottom: 1px dotted color-mix(in srgb, var(--coin) 55%, transparent);
+  white-space: nowrap;
+}
+.tx-link.worded {
+  font-family: var(--font-body);
+  font-weight: 600;
+  font-size: inherit;
+}
+.tx-link:hover {
+  border-bottom-style: solid;
+}
+
+/* A tooltip that shows at once, on hover or keyboard focus: data-tip="…" on the element; data-tip-wide
+   lets a sentence wrap; data-tip-end lines it up with the element's right edge, for controls near the
+   right of the screen. The browser's own title tooltip waits about a second, too slow to explain a
+   control. Drawn only while shown, so a hidden one never widens the page. Same card as .infotip-body. */
+[data-tip] {
+  position: relative;
+}
+[data-tip]:hover::after,
+[data-tip]:focus-visible::after {
+  content: attr(data-tip);
+  position: absolute;
+  top: calc(100% + 10px);
+  left: 50%;
+  z-index: 60;
+  width: max-content;
+  max-width: min(280px, 86vw);
+  padding: 7px 11px;
+  border: 1px solid var(--tip-line);
+  border-radius: 9px;
+  background: var(--tip-bg);
+  color: var(--ink);
+  font: 500 12.5px/1.45 var(--font-body);
+  letter-spacing: 0;
+  text-transform: none;
+  text-align: left;
+  white-space: nowrap;
+  pointer-events: none;
+  box-shadow: var(--tip-shadow);
+  animation: tip-in 0.12s ease-out both;
+  --tip-x: -50%;
+  transform: translateX(var(--tip-x));
+}
+/* The pointer: a small square turned 45°, bordered on its two outer sides, over the card's edge */
+[data-tip]:hover::before,
+[data-tip]:focus-visible::before {
+  content: "";
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 50%;
+  z-index: 61;
+  width: 8px;
+  height: 8px;
+  border-top: 1px solid var(--tip-line);
+  border-left: 1px solid var(--tip-line);
+  border-top-left-radius: 2px;
+  background: var(--tip-bg);
+  pointer-events: none;
+  transform: translateX(-50%) rotate(45deg);
+  animation: tip-in-arrow 0.12s ease-out both;
+}
+[data-tip][data-tip-wide]:hover::after,
+[data-tip][data-tip-wide]:focus-visible::after {
+  width: 270px;
+  white-space: normal;
+}
+[data-tip][data-tip-end]:hover::after,
+[data-tip][data-tip-end]:focus-visible::after {
+  left: auto;
+  right: -2px;
+  --tip-x: 0;
+}
+@keyframes tip-in {
+  from {
+    opacity: 0;
+    transform: translateX(var(--tip-x)) translateY(-3px);
+  }
+}
+@keyframes tip-in-arrow {
+  from {
+    opacity: 0;
+  }
+}
+@media (hover: none) {
+  [data-tip]:hover::after,
+  [data-tip]:hover::before {
+    content: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-tip]::after,
+  [data-tip]::before {
+    animation: none !important;
+  }
+}
+
 /* The account corner: a role badge and the role, opening a menu */
 .acct {
   position: relative;
@@ -549,7 +667,7 @@ main {
   font-size: 12px;
 }
 .acct-me small:first-child {
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -672,7 +790,7 @@ main {
 }
 .brand span {
   color: var(--ink-3);
-  font-size: 11.5px;
+  font-size: 12px;
 }
 .top-right {
   display: flex;
@@ -685,7 +803,7 @@ main {
   align-items: center;
   gap: 7px;
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 12px;
   color: var(--ink-2);
   font-variant-numeric: tabular-nums;
 }
@@ -702,6 +820,112 @@ main {
   background: var(--danger);
   outline-color: var(--danger-soft);
   animation: none;
+}
+
+/* The chain, said loudly (ChainBadge): LIVE, which chain, and the newest block, each a link to check. */
+.chain-badge {
+  display: inline-flex;
+  align-items: stretch;
+  border: 1px solid color-mix(in srgb, var(--coin) 40%, var(--line-2));
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--coin) 6%, var(--surface));
+  overflow: visible;
+}
+.chain-badge > * {
+  display: inline-flex;
+  align-items: center;
+  padding: 7px 13px;
+  text-decoration: none;
+  color: inherit;
+}
+.chain-badge > * + * {
+  border-left: 1px solid color-mix(in srgb, var(--coin) 25%, var(--line));
+}
+.chain-live {
+  gap: 7px;
+  font: 800 11px/1 var(--font-body);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--coin-ink);
+}
+.chain-live i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--coin);
+  box-shadow: 0 0 0 0 color-mix(in srgb, var(--coin) 60%, transparent);
+  animation: chain-pulse 1.8s ease-out infinite;
+}
+@keyframes chain-pulse {
+  70% {
+    box-shadow: 0 0 0 7px transparent;
+  }
+  100% {
+    box-shadow: 0 0 0 0 transparent;
+  }
+}
+.chain-name,
+.chain-block {
+  flex-direction: column;
+  align-items: flex-start !important;
+  justify-content: center;
+  gap: 2px;
+}
+.chain-name b {
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--ink);
+}
+.chain-name small,
+.chain-block small {
+  font-size: 12px;
+  color: var(--ink-3);
+  font-weight: 600;
+}
+.chain-block {
+  position: relative;
+  padding-right: 30px !important;
+}
+.chain-block b {
+  font: 700 14px/1 var(--font-mono);
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  animation: block-tick 900ms ease-out;
+}
+@keyframes block-tick {
+  from {
+    color: var(--coin-ink);
+  }
+}
+.chain-block > .icon {
+  position: absolute;
+  right: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--ink-3);
+}
+a.chain-name:hover b,
+a.chain-block:hover b {
+  color: var(--coin-ink);
+}
+a.chain-name:hover,
+a.chain-block:hover {
+  background: color-mix(in srgb, var(--coin) 8%, transparent);
+}
+.chain-badge.offline {
+  border-color: color-mix(in srgb, var(--danger) 45%, var(--line-2));
+  background: var(--surface);
+}
+.chain-badge.offline .chain-live {
+  color: var(--danger-ink);
+}
+.chain-badge.offline .chain-live i {
+  background: var(--danger);
+  animation: none;
+}
+.chain-badge.local {
+  border-color: var(--line-2);
+  background: var(--surface);
 }
 
 .notices {
@@ -742,7 +966,7 @@ main {
 .notices li b {
   font-family: var(--font-mono);
   font-weight: 500;
-  font-size: 10.5px;
+  font-size: 11px;
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--cash-ink);
@@ -750,7 +974,7 @@ main {
 }
 .notices .mono {
   color: var(--ink-3);
-  font-size: 10.5px;
+  font-size: 12px;
 }
 
 .page-waiting {
@@ -773,7 +997,7 @@ main {
 }
 .foot {
   color: var(--ink-3);
-  font-size: 11px;
+  font-size: 12px;
   text-align: center;
   padding-top: 5.5px;
 }
@@ -808,8 +1032,8 @@ main {
   color: var(--ink);
 }
 .section-head p {
-  color: var(--ink-3);
-  font-size: 12px;
+  color: var(--ink-2);
+  font-size: 13px;
   max-width: 80ch;
 }
 
@@ -853,17 +1077,24 @@ main {
   margin-top: 3.5px;
 }
 
+/*
+ * One button scale for the whole app. Default for every action (approve, reject, add, the guided
+ * demo's steps, forms); small for secondary and inline ones; tiny for the top bar only. Emphasis comes
+ * from colour (primary, danger, key), never from size, so no action button is bigger than another.
+ */
 .btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6.5px;
-  padding: 8px 13.5px;
+  gap: 7px;
+  height: 32px;
+  padding: 0 14px;
   border-radius: 9px;
+  white-space: nowrap;
   border: 1px solid var(--line-2);
   background: var(--surface);
   color: var(--ink);
-  font: 600 12.5px/1.2 var(--font-body);
+  font: 600 13px/1 var(--font-body);
   text-decoration: none;
   cursor: pointer;
   transition: border-color 120ms ease, background 120ms ease, color 120ms ease;
@@ -878,27 +1109,26 @@ main {
   cursor: not-allowed;
 }
 .btn.small {
-  padding: 6.5px 10px;
-  font-size: 11.5px;
+  height: 28px;
+  padding: 0 11px;
+  font-size: 12px;
+  border-radius: 8px;
+  gap: 6px;
 }
 .btn.tiny {
-  padding: 3.5px 7px;
-  font-size: 11px;
-  border-radius: 6.5px;
-  gap: 4.5px;
-}
-.btn.big {
-  padding: 11px 18px;
-  font-size: 14px;
-  border-radius: 10px;
+  height: 24px;
+  padding: 0 8px;
+  font-size: 12px;
+  border-radius: 7px;
+  gap: 5px;
 }
 .btn.wide {
   width: 100%;
 }
 .btn.primary {
-  border-color: var(--coin);
+  border-color: var(--primary-fill, var(--coin));
   color: var(--on-fill);
-  background: var(--coin);
+  background: var(--primary-fill, var(--coin));
 }
 .btn.primary:hover:not(:disabled) {
   border-color: var(--coin-ink);
@@ -942,8 +1172,8 @@ main {
 }
 
 .empty {
-  color: var(--ink-3);
-  font-size: 12.5px;
+  color: var(--ink-2);
+  font-size: 13px;
 }
 .empty.pad {
   padding: 27px 0;
@@ -951,7 +1181,7 @@ main {
 }
 .fine {
   color: var(--ink-3);
-  font-size: 11px;
+  font-size: 12px;
 }
 .fine .icon {
   vertical-align: -2px;
@@ -962,7 +1192,7 @@ main {
   padding: 0 6.5px;
   border-radius: 899px;
   border: 1px solid var(--line-2);
-  font: 500 10px/1.7 var(--font-mono);
+  font: 500 12px/1.7 var(--font-mono);
 }
 .chip.warn {
   color: var(--danger-ink);
@@ -980,7 +1210,7 @@ main {
   border: 1px solid var(--line-2);
   background: var(--surface-2);
   color: var(--ink-2);
-  font: 600 11px/1.5 var(--font-body);
+  font: 600 12px/1.5 var(--font-body);
   white-space: nowrap;
   vertical-align: middle;
 }
@@ -1034,13 +1264,13 @@ main {
   border: 1px solid var(--line-2);
   background: var(--surface);
   box-shadow: var(--shadow-pop);
-  font-size: 11px;
+  font-size: 12px;
   color: var(--ink-2);
 }
 .copy-manual textarea {
   width: 100%;
   resize: vertical;
-  font: 11px/1.45 var(--font-mono);
+  font: 12px/1.45 var(--font-mono);
   padding: 7px;
   border-radius: 5.5px;
   border: 1px solid var(--line-2);
@@ -1073,7 +1303,7 @@ main {
   background: var(--surface-2);
 }
 .cfield dt {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   color: var(--ink-2);
 }
@@ -1113,20 +1343,20 @@ main {
   padding: 5.5px 7px 5.5px 11px;
   border-bottom: 1px solid var(--line);
   background: var(--surface);
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 600;
   color: var(--ink-2);
 }
 .code-note {
   padding: 7px 11px 0;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--ink-2);
 }
 .code pre {
   margin: 0;
   padding: 11px 12.5px;
   overflow-x: auto;
-  font: 11px/1.6 var(--font-mono);
+  font: 12px/1.6 var(--font-mono);
   color: var(--ink);
   tab-size: 2;
 }
@@ -1181,7 +1411,7 @@ main {
   border: 0;
   background: transparent;
   color: var(--ink-2);
-  font: 600 12px/1 var(--font-body);
+  font: 600 13.5px/1 var(--font-body);
   padding: 7px 11.5px;
   border-radius: 7px;
   cursor: pointer;
@@ -1220,11 +1450,11 @@ main {
   min-width: 0;
 }
 .facts dt {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--ink-3);
 }
 .facts dd {
-  font-size: 12.5px;
+  font-size: 13.5px;
   color: var(--ink);
   overflow-wrap: anywhere;
 }
@@ -1243,7 +1473,7 @@ main {
   display: flex;
   flex-direction: column;
   gap: 4.5px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   color: var(--ink-2);
   min-width: 0;
@@ -1286,11 +1516,11 @@ input[inputmode="numeric"],
 }
 .aside {
   color: var(--ink-3);
-  font-size: 11.5px;
+  font-size: 12px;
 }
 .hint {
   color: var(--ink-2);
-  font-size: 12px;
+  font-size: 13px;
   max-width: 72ch;
 }
 .hint.bad,
@@ -1338,7 +1568,7 @@ input[inputmode="numeric"],
 }
 .raw {
   margin-top: 5.5px;
-  font-size: 11px;
+  font-size: 12px;
 }
 .raw summary {
   cursor: pointer;
@@ -1366,7 +1596,7 @@ input[inputmode="numeric"],
 table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 12.5px;
+  font-size: 13.5px;
 }
 th,
 td {
@@ -1379,7 +1609,7 @@ td {
 thead th {
   border-top: 0;
   color: var(--ink-3);
-  font: 600 11px/1.6 var(--font-body);
+  font: 600 12px/1.6 var(--font-body);
   white-space: nowrap;
 }
 tbody tr:first-child th,
@@ -1394,7 +1624,7 @@ th small {
   display: block;
   color: var(--ink-3);
   font-weight: 400;
-  font-size: 11px;
+  font-size: 12px;
 }
 td {
   color: var(--ink-2);
@@ -1421,7 +1651,7 @@ td.coin {
 .cell-note {
   display: block;
   margin-top: 2px;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--ink-3);
 }
 .inline-link {
@@ -1430,6 +1660,74 @@ td.coin {
   gap: 2.5px;
   font-weight: 600;
   white-space: nowrap;
+}
+
+/* Signing in by itself (presenter kit): one quiet line where the sign-in card would flash up */
+.auto-switch {
+  align-self: center;
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 3vh;
+  padding: 10px 18px 10px 11px;
+  border: 1px solid var(--line-2);
+  border-radius: 999px;
+  background: var(--surface);
+  box-shadow: var(--shadow-sm, 0 1px 2px rgb(0 0 0 / 0.12));
+  animation: auto-switch-in 0.18s ease-out;
+}
+.auto-switch > span {
+  display: grid;
+  gap: 1px;
+  font-size: 14px;
+  color: var(--ink-2);
+}
+.auto-switch b {
+  color: var(--ink);
+}
+.auto-switch small {
+  font-size: 12px;
+  color: var(--ink-3);
+}
+.auto-switch-dots {
+  display: inline-flex;
+  gap: 4px;
+  margin-left: 4px;
+}
+.auto-switch-dots i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--coin);
+  animation: auto-switch-dot 1s infinite ease-in-out;
+}
+.auto-switch-dots i:nth-child(2) {
+  animation-delay: 0.15s;
+}
+.auto-switch-dots i:nth-child(3) {
+  animation-delay: 0.3s;
+}
+@keyframes auto-switch-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+@keyframes auto-switch-dot {
+  0%,
+  80%,
+  100% {
+    opacity: 0.25;
+  }
+  40% {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .auto-switch,
+  .auto-switch-dots i {
+    animation: none;
+  }
 }
 
 /* Staff login */
@@ -1463,7 +1761,7 @@ td.coin {
   text-align: left;
 }
 .quick-label {
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -1501,7 +1799,7 @@ td.coin {
   font-size: 13.5px;
 }
 .quick-who small {
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--ink-3);
 }
 .quick-who > .icon:last-child {
@@ -1569,7 +1867,7 @@ td.coin {
   align-items: flex-end;
 }
 .bal-label {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   color: var(--ink-2);
 }
@@ -1597,13 +1895,13 @@ td.coin {
 }
 .bal-sub {
   color: var(--ink-3);
-  font-size: 11px;
+  font-size: 12px;
 }
 .bal-sub em {
   display: block;
   font-style: normal;
   font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-size: 12px;
 }
 .bal-sub em.agree {
   color: var(--coin-ink);
@@ -1660,7 +1958,7 @@ td.coin {
 .ratio {
   font-family: var(--font-mono);
   font-weight: 500;
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--ink-2);
 }
 .bal-foot {
@@ -1694,7 +1992,7 @@ td.coin {
 }
 .bal-facts dt {
   color: var(--ink-3);
-  font-size: 11px;
+  font-size: 12px;
 }
 .bal-facts dd {
   font-family: var(--font-mono);
@@ -1791,7 +2089,7 @@ td.coin {
   top: 29.5px;
   transform: translateX(-50%);
   white-space: nowrap;
-  font: 500 11px/1.4 var(--font-mono);
+  font: 500 12px/1.4 var(--font-mono);
   font-variant-numeric: tabular-nums;
   color: var(--ink);
   background: var(--surface);
@@ -1814,8 +2112,13 @@ td.coin {
   min-width: 0;
   transition: opacity 300ms ease;
 }
-.station.skipped {
-  opacity: 0.45;
+/* Skipped: the node and its icon fade; the words stay readable. */
+.station.skipped .st-node {
+  opacity: 0.4;
+}
+.station.skipped .st-caption,
+.station.skipped h3 {
+  color: var(--ink-3);
 }
 .st-node {
   position: relative;
@@ -1899,8 +2202,8 @@ td.coin {
   margin-top: 3.5px;
 }
 .st-caption {
-  color: var(--ink-3);
-  font-size: 11px;
+  color: var(--ink-2);
+  font-size: 12.5px;
   line-height: 1.4;
   min-height: 2.8em;
   text-wrap: balance;
@@ -1923,7 +2226,7 @@ td.coin {
   overflow-wrap: anywhere;
 }
 .st-value small {
-  font-size: 0.78em;
+  font-size: max(11px, 0.78em);
   color: var(--ink-3);
 }
 .st-value.name {
@@ -1938,7 +2241,7 @@ td.coin {
 }
 .st-note {
   color: var(--ink-3);
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.35;
   overflow-wrap: anywhere;
 }
@@ -1948,7 +2251,7 @@ td.coin {
   gap: 2.5px;
   align-items: flex-start;
   text-align: left;
-  font-size: 11px;
+  font-size: 12px;
 }
 .st-checks li {
   display: flex;
@@ -1979,7 +2282,7 @@ td.coin {
   align-items: center;
   justify-content: center;
   gap: 5.5px;
-  font-size: 11px;
+  font-size: 12px;
   padding: 2px 7px;
   border-radius: 899px;
   border: 1px dashed var(--line-2);
@@ -2066,7 +2369,7 @@ td.coin {
   border-radius: 50%;
   display: grid;
   place-items: center;
-  font: 700 11.5px/1 var(--font-display);
+  font: 700 12px/1 var(--font-display);
   color: var(--coin-ink);
   border: 1.5px solid var(--coin);
   background: var(--coin-soft);
@@ -2122,7 +2425,7 @@ td.coin {
   display: flex;
   flex-direction: column;
   gap: 2.5px;
-  font-size: 11.5px;
+  font-size: 12px;
 }
 .approved-list li {
   display: flex;
@@ -2167,7 +2470,7 @@ td.coin {
   overflow-wrap: anywhere;
 }
 .feed-body p {
-  font-size: 12.5px;
+  font-size: 13.5px;
   line-height: 1.45;
 }
 .feed-tech {
@@ -2175,12 +2478,12 @@ td.coin {
   display: flex;
   flex-direction: column;
   gap: 1px;
-  font: 400 10.5px/1.5 var(--font-mono);
+  font: 400 12px/1.5 var(--font-mono);
   color: var(--ink-3);
   overflow-wrap: anywhere;
 }
 .feed-item time {
-  font: 400 10.5px/2 var(--font-mono);
+  font: 400 12px/2 var(--font-mono);
   color: var(--ink-3);
   font-variant-numeric: tabular-nums;
 }
@@ -2203,7 +2506,7 @@ td.coin {
   flex: none;
   min-width: 93.5px;
   min-height: 70px;
-  padding: 8px 9px;
+  padding: 0;
   border-radius: 9px;
   border: 1px solid var(--line);
   background: var(--surface-2);
@@ -2211,18 +2514,46 @@ td.coin {
   flex-direction: column;
   gap: 2px;
   font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-size: 12px;
   color: var(--ink-3);
 }
 .block-no {
   color: var(--ink);
-  font-size: 11.5px;
+  font-size: 12.5px;
   font-weight: 500;
 }
+/* The block's content fills it, as a link to the explorer when there is one. */
+.block > a,
+.block > span {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 9px;
+  color: inherit;
+  text-decoration: none;
+  border-radius: inherit;
+}
+.block.linked {
+  cursor: pointer;
+  transition: border-color 120ms ease, transform 120ms ease;
+}
+.block.linked:hover {
+  border-color: var(--ink-3);
+  transform: translateY(-2px);
+}
+/* Ours: a block holding one of the issuer's own transactions, in the coin's colour. */
 .block.ours {
   border-color: var(--coin);
-  background: var(--surface);
-  box-shadow: inset 0 2.5px 0 var(--coin);
+  background: color-mix(in srgb, var(--coin) 14%, var(--surface));
+  box-shadow: inset 0 3px 0 var(--coin);
+}
+.block.ours .block-no {
+  color: var(--coin-ink);
+  font-weight: 700;
+}
+.block.ours.linked:hover {
+  border-color: var(--coin-ink);
 }
 .block-tag {
   align-self: flex-start;
@@ -2232,7 +2563,7 @@ td.coin {
   color: var(--tone-ink);
   background: var(--tone-soft);
   border: 1px solid var(--tone);
-  font-size: 10px;
+  font-size: 11px;
   white-space: nowrap;
 }
 .block-gap {
@@ -2242,8 +2573,11 @@ td.coin {
   flex-direction: column;
   align-items: center;
   padding: 0 3.5px;
-  font: 500 10px/1.3 var(--font-mono);
+  font: 500 12px/1.3 var(--font-mono);
   color: var(--ink-3);
+}
+.block.pending {
+  padding: 8px 9px;
 }
 .block.pending {
   border-style: dashed;
@@ -2295,14 +2629,14 @@ td.coin {
   display: flex;
   flex-direction: column;
   gap: 1px;
-  font-size: 11.5px;
+  font-size: 12px;
 }
 .entry-head {
   color: var(--ink-2);
 }
 .entry-head time {
   font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-size: 12px;
   color: var(--ink-3);
   margin-right: 3.5px;
 }
@@ -2315,7 +2649,7 @@ td.coin {
   justify-content: space-between;
   gap: 9px;
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 12px;
   color: var(--ink-3);
 }
 .entry-line b {
@@ -2327,7 +2661,7 @@ td.coin {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
   gap: 3.5px 12.5px;
-  font-size: 11.5px;
+  font-size: 12px;
 }
 .roles li {
   display: flex;
@@ -2354,7 +2688,8 @@ td.coin {
 }
 @keyframes breathe {
   50% {
-    opacity: 0.45;
+    border-color: transparent;
+    background: var(--bg);
   }
 }
 @keyframes fade-in {
@@ -2520,7 +2855,7 @@ body,
 }
 .reset-group h3 {
   margin: 0 0 8px;
-  font: 600 10.5px/1 var(--font-body);
+  font: 600 11px/1 var(--font-body);
   letter-spacing: 0.14em;
   text-transform: uppercase;
   color: var(--ink-3);
@@ -2583,7 +2918,7 @@ body,
 .reset-choice legend {
   margin-bottom: 8px;
   padding: 0;
-  font: 600 10.5px/1 var(--font-body);
+  font: 600 11px/1 var(--font-body);
   letter-spacing: 0.14em;
   text-transform: uppercase;
   color: var(--ink-3);
@@ -2724,13 +3059,13 @@ body,
   left: -11px;
   width: max-content;
   max-width: min(270px, 80vw);
-  padding: 9px 11px;
-  border: 1px solid var(--line-2);
+  padding: 9px 12px;
+  border: 1px solid var(--tip-line);
   border-radius: 9px;
-  background: var(--surface);
-  box-shadow: 0 11px 29px rgb(0 0 0 / 0.28);
+  background: var(--tip-bg);
+  box-shadow: var(--tip-shadow);
   color: var(--ink-2);
-  font: 400 11.5px/1.5 var(--font-body);
+  font: 400 12.5px/1.5 var(--font-body);
   letter-spacing: normal;
   text-transform: none;
   white-space: normal;
@@ -2748,6 +3083,330 @@ body,
   visibility: visible;
   transform: none;
 }
-:root[data-theme="dark"] .infotip-body {
+
+/* ───────────────────────── The sanctions list, to look through ───────────────────────── */
+
+/* Inside a sentence: the words themselves open the list */
+.list-link {
+  display: inline;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--coin-ink);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline dotted;
+  text-decoration-color: color-mix(in srgb, var(--coin) 60%, transparent);
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.list-link:hover {
+  text-decoration-style: solid;
+}
+.sdn-dialog {
+  width: min(760px, calc(100vw - 32px));
+  max-height: min(86vh, 900px);
+  padding: 0;
+  border: 1px solid var(--line-2);
+  border-radius: 16px;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow-pop);
+  overflow: hidden;
+}
+.sdn-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+.sdn-dialog::backdrop {
+  background: color-mix(in srgb, var(--bg) 72%, transparent);
+  backdrop-filter: blur(3px);
+}
+.sdn-head {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 14px;
+  align-items: start;
+  padding: 20px 22px 14px;
+}
+.sdn-icon {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--coin) 14%, transparent);
+  color: var(--coin-ink);
+}
+.sdn-head h2 {
+  margin: 0;
+  font: 800 19px/1.25 var(--font-display);
+  letter-spacing: -0.015em;
+}
+.sdn-head p {
+  margin: 4px 0 0;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--ink-2);
+}
+.sdn-close {
+  width: 32px;
+  padding: 0;
+  justify-content: center;
+}
+.sdn-facts {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(max-content, 1fr));
+  margin: 0 22px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
   background: var(--surface-2);
+}
+.sdn-facts > div {
+  padding: 10px 14px;
+  border-left: 1px solid var(--line);
+}
+.sdn-facts > div:first-child {
+  border-left: 0;
+}
+.sdn-facts dt {
+  font-size: 12px;
+  color: var(--ink-2);
+}
+.sdn-facts dd {
+  margin: 2px 0 0;
+  font: 700 16px/1.3 var(--font-display);
+  font-variant-numeric: tabular-nums;
+}
+.sdn-search {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 14px 22px 0;
+}
+.sdn-query {
+  flex: 1 1 280px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 38px;
+  padding: 0 12px;
+  border: 1px solid var(--line-2);
+  border-radius: 10px;
+  background: var(--bg);
+  color: var(--ink-3);
+}
+.sdn-query:focus-within {
+  border-color: var(--focus);
+}
+.sdn-query input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font-size: 14px;
+  outline: none;
+}
+.sdn-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 38px;
+  padding: 0 13px;
+  border: 1px solid var(--line-2);
+  border-radius: 10px;
+  background: none;
+  color: var(--ink-2);
+  font: 600 13px/1 var(--font-body);
+  cursor: pointer;
+}
+.sdn-filter.on {
+  border-color: color-mix(in srgb, var(--coin) 55%, var(--line-2));
+  background: color-mix(in srgb, var(--coin) 12%, transparent);
+  color: var(--coin-ink);
+}
+.sdn-count {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 14px;
+  padding: 10px 22px 8px;
+  font-size: 12.5px;
+  color: var(--ink-2);
+}
+.sdn-count p {
+  margin: 0;
+}
+.sdn-legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink-3);
+}
+.sdn-legend i {
+  width: 14px;
+  height: 10px;
+  border: 1px solid color-mix(in srgb, var(--danger) 45%, var(--line-2));
+  border-radius: 3px;
+  background: var(--surface-2);
+}
+.sdn-list {
+  flex: 1;
+  min-height: 160px;
+  overflow-y: auto;
+  margin: 0;
+  padding: 0 22px;
+  list-style: none;
+  border-top: 1px solid var(--line);
+  transition: opacity 0.15s ease;
+}
+.sdn-list.busy {
+  opacity: 0.55;
+}
+.sdn-list > li {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+.sdn-who {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+}
+.sdn-who b {
+  font-size: 14px;
+  line-height: 1.4;
+}
+.sdn-type {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 7px;
+  border: 1px solid var(--line-2);
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+.sdn-aliases {
+  margin: 3px 0 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--ink-2);
+}
+.sdn-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: var(--ink-3);
+}
+.sdn-wallets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.sdn-wallets li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px 3px 4px;
+  border: 1px solid var(--line-2);
+  border-radius: 8px;
+  background: var(--surface-2);
+  font-size: 12px;
+}
+.sdn-wallets li.evm {
+  border-color: color-mix(in srgb, var(--danger) 45%, var(--line-2));
+}
+.sdn-symbol {
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: var(--bg);
+  font: 700 12px/1.4 var(--font-mono);
+  color: var(--ink-2);
+}
+.sdn-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 22px 16px;
+  border-top: 1px solid var(--line);
+}
+.sdn-source {
+  margin-left: auto;
+  font-size: 12.5px;
+  color: var(--ink-2);
+}
+.sdn-source a {
+  color: var(--coin-ink);
+}
+@media (max-width: 640px) {
+  .sdn-dialog {
+    max-height: 94vh;
+  }
+  .sdn-head {
+    padding: 14px 14px 10px;
+    gap: 10px;
+  }
+  .sdn-head p,
+  .sdn-legend {
+    display: none;
+  }
+  .sdn-icon {
+    width: 32px;
+    height: 32px;
+  }
+  .sdn-head h2 {
+    font-size: 17px;
+  }
+  .sdn-facts {
+    margin: 0 14px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .sdn-facts > div {
+    padding: 7px 10px;
+  }
+  .sdn-facts dd {
+    font-size: 14px;
+  }
+  .sdn-search,
+  .sdn-count,
+  .sdn-list,
+  .sdn-foot {
+    padding-left: 14px;
+    padding-right: 14px;
+  }
+  .sdn-search {
+    padding-top: 10px;
+  }
+  .sdn-query,
+  .sdn-filter {
+    height: 36px;
+  }
+  .sdn-source {
+    margin-left: 0;
+  }
+  .sdn-facts > div:nth-child(3) {
+    border-left: 0;
+  }
+  .sdn-facts > div:nth-child(n + 3) {
+    border-top: 1px solid var(--line);
+  }
+}
+
+/* A shortened wallet (0xdb46…d4aA) reads as one token: never split across lines in a table. */
+th.mono,
+td.mono {
+  white-space: nowrap;
+  overflow-wrap: normal;
 }
