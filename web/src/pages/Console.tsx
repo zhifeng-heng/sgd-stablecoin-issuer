@@ -258,9 +258,13 @@ function ConsoleBody({ auth, session, tab, title }: { auth: Auth; session: Staff
                       navigate(t.key === "overview" ? "/console" : `/console?tab=${t.key}`, { replace: true });
                     }}
                   >
-                    {t.label}
+                    <span className="tab-label">{t.label}</span>
                     {badge[t.key]}
-                    {locked(g.key) && <Icon name="lock" size={12} />}
+                    {locked(g.key) && (
+                      <span className="tab-lock" aria-hidden="true">
+                        <Icon name="lock" size={11} />
+                      </span>
+                    )}
                   </button>
                 ))}
               </div>

@@ -2483,59 +2483,97 @@
   }
 }
 
-/* ───────────── The console: one back office, five tabs ───────────── */
-.console-tabs {
+/* ───────────── The console: one back office, six tabs ───────────── */
+/*
+ * One slim control, drawn like the partner portal's tabs, at its own size. It is split into three
+ * groups by who uses them, each named in small capitals just above its tabs. Every tab is one
+ * width: just wide enough for the longest, Approvals with its count and lock.
+ */
+.tabs.console-tabs {
   align-self: flex-start;
-}
-.console-tabs button {
   display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6.5px;
-  /* One width for every tab across the groups, wide enough for the longest with its count or lock */
-  min-width: var(--console-tab-width, 138px);
-  padding: 8px 14.5px;
+  flex-wrap: nowrap;
+  gap: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  max-width: 100%;
 }
-/* Tabs grouped by who uses them, each group named above its tabs */
 .tab-group {
   display: flex;
   flex-direction: column;
-}
-.tab-group + .tab-group {
-  margin-left: 4px;
-  padding-left: 4px;
-  border-left: 1px solid var(--line);
+  flex: none;
 }
 .tab-group-label {
   display: flex;
   align-items: center;
-  gap: 5px;
-  padding: 4px 14.5px 1px;
-  font: 700 11px/1.3 var(--font-body);
-  letter-spacing: 0.07em;
+  gap: 6px;
+  height: 18px;
+  padding: 0 12px;
+  margin-bottom: 4px;
+  font: 700 11px/1 var(--font-body);
+  letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--ink-3);
 }
 .tab-group-label em {
   font-style: normal;
   letter-spacing: 0.04em;
-  padding: 0 5px;
-  border-radius: 899px;
+  padding: 2px 6px;
+  border-radius: 999px;
   background: color-mix(in srgb, var(--coin) 16%, transparent);
   color: var(--coin-ink);
 }
 .tab-group.mine .tab-group-label {
   color: var(--coin-ink);
 }
+/* The three groups' tabs join into one rounded control, with a hairline where one group meets the next */
 .tab-group-tabs {
   display: flex;
-  flex-wrap: wrap;
+  gap: 2px;
+  padding: 3px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-left: 0;
 }
+.tab-group:first-child .tab-group-tabs {
+  border-left: 1px solid var(--line);
+  border-radius: 10px 0 0 10px;
+}
+.tab-group:last-child .tab-group-tabs {
+  border-radius: 0 10px 10px 0;
+}
+.tab-group + .tab-group .tab-group-tabs {
+  padding-left: 4px;
+  box-shadow: inset 1px 0 0 var(--line);
+}
+.console-tabs button {
+  flex: none;
+  width: 128px;
+  height: 30px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 10px;
+  border-radius: 7px;
+  white-space: nowrap;
+  transition: background 120ms ease, color 120ms ease;
+}
+.tab-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* A tab this login cannot use: quieter, with a small lock after its name */
 .console-tabs button.locked:not(.on) {
   color: var(--ink-3);
 }
-.console-tabs button.locked .icon {
-  opacity: 0.75;
+.tab-lock {
+  display: inline-flex;
+  color: var(--ink-3);
+  opacity: 0.8;
 }
 .tab-count {
   display: inline-grid;
@@ -2864,12 +2902,14 @@ td.keys-state {
     box-shadow: 0 0 0 2px transparent;
   }
 }
-/* Narrow: the groups wrap onto lines of their own, so their names separate them, not a rule */
-@media (max-width: 576px) {
-  .tab-group + .tab-group {
-    margin-left: 0;
-    padding-left: 0;
-    border-left: 0;
+/* Narrow: one row that scrolls sideways rather than stacking the groups */
+@media (max-width: 860px) {
+  .tabs.console-tabs {
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .tabs.console-tabs::-webkit-scrollbar {
+    display: none;
   }
 }
 

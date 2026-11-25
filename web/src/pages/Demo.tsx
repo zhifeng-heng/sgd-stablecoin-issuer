@@ -166,15 +166,19 @@ function Story({ demo }: { demo: Demo }) {
   const held = customer ? (demo.walletCents[customer.walletAddress.toLowerCase()] ?? 0) : 0;
   const listed = cheats.listedId ? (state.customers.find((c) => c.id === cheats.listedId) ?? null) : null;
 
-  // Three sizes of payment, each crossing one more line in the written policy.
-  const sizes = useMemo(
-    () => [
-      { cents: policy.autoApproveMaxCents || 1_000_00, note: "no officer needed" },
-      { cents: Math.round(policy.dualApprovalThresholdCents / 2) || 5_000_00, note: "one officer approves" },
-      { cents: policy.dualApprovalThresholdCents * 5 || 50_000_00, note: "two officers approve" },
-    ],
-    [policy],
-  );
+  // Three sizes of payment, one in each band of the written policy, each card saying where its band ends:
+  // up to the policy limit, no officer; up to the dual-approval line, one; above it, two. The largest is
+  // 2.5 times that line, so cashing out half of it (the default) is still above the redemption line and
+  // shows the treasury officer's approval too.
+  const sizes = useMemo(() => {
+    const auto = policy.autoApproveMaxCents || 1_000_00;
+    const dual = policy.dualApprovalThresholdCents || 10_000_00;
+    return [
+      { cents: auto, note: `${sgdShort(auto)} or less: no officer` },
+      { cents: Math.round(dual / 2), note: `up to ${sgdShort(dual)}: one officer` },
+      { cents: Math.round(dual * 2.5), note: `over ${sgdShort(dual)}: two officers` },
+    ];
+  }, [policy]);
   // One person playing every officer (the presenter, or a guided-demo story) starts on the amount that
   // shows dual control. Alone with a staff login, the amount that needs nobody else is the one that finishes.
   const [payCents, setPayCents] = useState(() => (presenter ? sizes[2].cents : sizes[0].cents));

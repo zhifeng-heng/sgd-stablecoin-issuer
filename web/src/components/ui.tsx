@@ -103,10 +103,24 @@ export function CodeBlock({ code, display, title, note }: { code: string; displa
 export function InfoTip({ about, children }: { about: string; children: ReactNode }) {
   const id = useId();
   const [open, setOpen] = useState(false);
+  const body = useRef<HTMLSpanElement>(null);
+  // Once it shows, keep it inside the screen: shifted left by however far it would run off the right.
+  const fit = () =>
+    requestAnimationFrame(() => {
+      const el = body.current;
+      if (!el) return;
+      el.style.setProperty("--shift", "0px");
+      const over = el.getBoundingClientRect().right - (window.innerWidth - 12);
+      if (over > 0) el.style.setProperty("--shift", `${-Math.ceil(over)}px`);
+    });
+  useEffect(() => {
+    if (open) fit();
+  }, [open]);
   return (
-    <span className={`infotip${open ? " open" : ""}`}>
+    <span className={`infotip${open ? " open" : ""}`} onMouseEnter={fit}>
       <button
         type="button"
+        onFocus={fit}
         className="infotip-btn"
         aria-label={`What is ${about}?`}
         aria-describedby={id}
@@ -122,7 +136,7 @@ export function InfoTip({ about, children }: { about: string; children: ReactNod
       >
         <Icon name="info" size={14} />
       </button>
-      <span role="tooltip" id={id} className="infotip-body">
+      <span role="tooltip" id={id} className="infotip-body" ref={body}>
         {children}
       </span>
     </span>
