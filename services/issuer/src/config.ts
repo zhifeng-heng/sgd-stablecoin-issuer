@@ -78,9 +78,10 @@ interface KnownChain {
 }
 
 /**
- * Base Sepolia: L2 blocks are produced every 2 seconds; "Flashblocks" add 200 ms pre-confirmations
- * on top. BLOCK_TIME_SECONDS overrides the figure, and nothing below depends on it being exact:
- * the watcher reads whatever blocks the RPC reports and throttles `chain.block` to one per 2 s at most.
+ * Base Sepolia seals a block every 0.2 seconds (measured on 25 Nov 2026: 3,000 blocks in 600 s of block
+ * timestamps). BLOCK_TIME_SECONDS overrides the figure, and nothing below depends on it being exact:
+ * the watcher reads whatever blocks the RPC reports and throttles `chain.block` to one per 2 s at most,
+ * and under 2 s the blocks strip says it shows a sample.
  */
 const KNOWN_CHAINS: Record<number, KnownChain> = {
   31337: { name: "Hardhat local devnet", explorerTxUrl: null, explorerAddressUrl: null, blockTimeSeconds: 2, isPublic: false },
@@ -95,7 +96,7 @@ const KNOWN_CHAINS: Record<number, KnownChain> = {
     name: "Base Sepolia",
     explorerTxUrl: "https://sepolia.basescan.org/tx/",
     explorerAddressUrl: "https://sepolia.basescan.org/address/",
-    blockTimeSeconds: 2,
+    blockTimeSeconds: 0.2,
     isPublic: true,
   },
   421614: {
