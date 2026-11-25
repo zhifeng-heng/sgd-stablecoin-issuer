@@ -94,7 +94,7 @@ export function Hooks({ load }: { load: PartnerLoad }) {
                 {confirm === ep.id ? (
                   <span className="actions">
                     <button
-                      className="btn danger tiny"
+                      className="btn danger solid tiny"
                       disabled={act.busy !== null}
                       onClick={() =>
                         act.run(`del-${ep.id}`, async () => {
@@ -104,14 +104,15 @@ export function Hooks({ load }: { load: PartnerLoad }) {
                         })
                       }
                     >
+                      <Icon name="trash" size={13} />
                       {act.busy === `del-${ep.id}` ? "Deleting…" : "Delete it"}
                     </button>
                     <button className="btn ghost tiny" onClick={() => setConfirm(null)}>
-                      Keep
+                      Cancel
                     </button>
                   </span>
                 ) : (
-                  <button className="btn ghost tiny" onClick={() => setConfirm(ep.id)} aria-label={`Delete ${ep.url}`}>
+                  <button className="btn danger tiny" onClick={() => setConfirm(ep.id)} aria-label={`Delete ${ep.url}`}>
                     <Icon name="trash" size={14} />
                     Delete
                   </button>

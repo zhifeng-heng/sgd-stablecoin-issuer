@@ -182,7 +182,8 @@ function QueueItem({ demo, session, item, now }: { demo: Demo; session: StaffSes
               />
             </label>
             <div className="actions">
-              <button className="btn danger" onClick={reject} disabled={act.busy !== null}>
+              <button className="btn danger solid" onClick={reject} disabled={act.busy !== null}>
+                <Icon name="cross" size={16} />
                 {act.busy === "reject" ? "Rejecting…" : isMint ? "Reject and refund" : "Reject and return the coins"}
               </button>
               <button className="btn ghost" onClick={() => setRejecting(false)} disabled={act.busy !== null}>

@@ -28,6 +28,7 @@
   --on-fill: #ffffff;
   /* White on the mint green is 3.4:1; on this deeper green it is 5.4:1. Dark keeps the mint (dark text). */
   --primary-fill: var(--coin-ink);
+  --on-danger: #ffffff;
 
   /* The coin, and the brand */
   --coin: #0e9f62;
@@ -112,6 +113,7 @@
   --wait-soft: #2a2110;
   --danger: #ff6b81;
   --danger-ink: #ffa3b0;
+  --on-danger: #1d070b;
   --danger-soft: #33141d;
 
   /* Depth: on dark, shadow alone cannot separate surfaces, so it is deeper and the lines do more */
@@ -771,6 +773,12 @@ main {
   padding-top: 9px;
   min-height: 32.5px;
 }
+/* The console overview's row: the chain badge moved up beside the title, so the explainer sits right. */
+.top.slim.end {
+  justify-content: flex-end;
+  padding-top: 0;
+  min-height: 0;
+}
 .brand {
   display: flex;
   align-items: center;
@@ -1154,6 +1162,21 @@ a.chain-block:hover {
   border-color: var(--danger-ink);
   color: var(--danger-ink);
 }
+/*
+ * Deleting and destroying, said the same way everywhere: the press that starts it (Remove, Delete,
+ * Reject, Reset data, Freeze, Pause) is outlined in red; the press that confirms it and does it
+ * ("Remove now", "Delete it", "Reset everything") is solid red.
+ */
+.btn.danger.solid {
+  background: var(--danger);
+  border-color: var(--danger);
+  color: var(--on-danger);
+}
+.btn.danger.solid:hover:not(:disabled) {
+  background: var(--danger-ink);
+  border-color: var(--danger-ink);
+  color: var(--on-danger);
+}
 .btn.key {
   border-color: var(--wait);
   color: var(--wait-ink);
@@ -1423,6 +1446,20 @@ a.chain-block:hover {
   background: var(--surface);
   color: var(--ink);
   box-shadow: var(--shadow), inset 0 0 0 1px var(--line);
+}
+/* Every tab in a bar as wide as the widest, so the bar reads as one even control. On a phone they wrap. */
+.tabs:not(.console-tabs) {
+  display: inline-grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+}
+.tabs:not(.console-tabs) button {
+  text-align: center;
+}
+@media (max-width: 640px) {
+  .tabs:not(.console-tabs) {
+    display: inline-flex;
+  }
 }
 
 .switch {
@@ -3409,4 +3446,17 @@ th.mono,
 td.mono {
   white-space: nowrap;
   overflow-wrap: normal;
+}
+
+/* On a phone the chain badge fits the screen: the network line folds away, the name and block stay. */
+@media (max-width: 520px) {
+  .chain-badge {
+    max-width: 100%;
+  }
+  .chain-badge > * {
+    padding: 7px 10px;
+  }
+  .chain-name small {
+    display: none;
+  }
 }

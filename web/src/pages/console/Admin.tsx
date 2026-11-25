@@ -337,7 +337,7 @@ function PartnerRow({ demo, p, kind, onRotated, onChanged }: { demo: Demo; p: Pa
           <>
             <span className="hint">The current key stops working at once.</span>
             <button
-              className="btn danger small"
+              className="btn danger solid small"
               disabled={act.busy !== null}
               onClick={() =>
                 act.run(`rotate-${p.id}`, async () => {
@@ -347,6 +347,7 @@ function PartnerRow({ demo, p, kind, onRotated, onChanged }: { demo: Demo; p: Pa
                 })
               }
             >
+              <Icon name="keys" size={14} />
               {act.busy === `rotate-${p.id}` ? "Rotating…" : "Rotate now"}
             </button>
             <button className="btn ghost small" onClick={() => setConfirm(null)}>
@@ -360,7 +361,7 @@ function PartnerRow({ demo, p, kind, onRotated, onChanged }: { demo: Demo; p: Pa
               {kind === "demo" ? "It leaves this list." : "Its API key stops working and it leaves this list."} Its payments and books stay on record.
             </span>
             <button
-              className="btn danger small"
+              className="btn danger solid small"
               disabled={act.busy !== null}
               onClick={() =>
                 act.run(`remove-${p.id}`, async () => {
@@ -370,6 +371,7 @@ function PartnerRow({ demo, p, kind, onRotated, onChanged }: { demo: Demo; p: Pa
                 })
               }
             >
+              <Icon name="trash" size={14} />
               {act.busy === `remove-${p.id}` ? "Removing…" : "Remove now"}
             </button>
             <button className="btn ghost small" onClick={() => setConfirm(null)}>
@@ -402,7 +404,7 @@ function PartnerRow({ demo, p, kind, onRotated, onChanged }: { demo: Demo; p: Pa
                 Rotate API key
               </button>
             )}
-            <button className="btn ghost small" onClick={() => setConfirm("remove")}>
+            <button className="btn danger small" onClick={() => setConfirm("remove")}>
               <Icon name="trash" size={14} />
               Remove
             </button>

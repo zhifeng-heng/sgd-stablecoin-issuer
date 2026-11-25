@@ -508,7 +508,8 @@ function Story({ demo }: { demo: Demo }) {
         >
           <div className="story-cheats">
             <div className="story-cheat">
-              <button className="btn" onClick={cheatUnbacked} disabled={busy}>
+              {/* The same actions as the console's Controls, in the same colours: red where it would destroy or lock. */}
+              <button className="btn danger" onClick={cheatUnbacked} disabled={busy}>
                 <Icon name="flame" size={16} />
                 {act.busy === "unbacked" ? "Trying…" : "Create S$1,000,000 of coins with no cash"}
               </button>
@@ -541,7 +542,7 @@ function Story({ demo }: { demo: Demo }) {
               )}
             </div>
             <div className="story-cheat">
-              <button className="btn" onClick={() => cheatFreeze(!cheats.frozen)} disabled={busy}>
+              <button className={`btn ${cheats.frozen ? "primary" : "danger"}`} onClick={() => cheatFreeze(!cheats.frozen)} disabled={busy}>
                 <Icon name="snow" size={16} />
                 {act.busy === "freeze" ? "Sending…" : cheats.frozen ? "Unfreeze the partner's wallet" : "Freeze the partner's wallet"}
               </button>

@@ -2490,9 +2490,11 @@
 .console-tabs button {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 6.5px;
+  /* One width for every tab across the groups, wide enough for the longest with its count or lock */
+  min-width: var(--console-tab-width, 138px);
   padding: 8px 14.5px;
-  font-size: 12.5px;
 }
 /* Tabs grouped by who uses them, each group named above its tabs */
 .tab-group {

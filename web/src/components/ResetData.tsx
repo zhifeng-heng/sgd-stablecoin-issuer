@@ -150,7 +150,7 @@ export function ResetData() {
               <button type="button" className="btn ghost" onClick={() => dialog.current?.close()}>
                 Cancel
               </button>
-              <button type="button" className="btn danger" onClick={() => void run()}>
+              <button type="button" className="btn danger solid" onClick={() => void run()}>
                 <Icon name="trash" size={15} />
                 {phase === "failed" ? "Try again" : "Reset everything"}
               </button>

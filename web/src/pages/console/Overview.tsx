@@ -6,7 +6,6 @@ import { Link } from "../../router";
 import { oneStop } from "../../copy";
 import { Books } from "../../components/Books";
 import { SanctionsListLink } from "../../components/SanctionsList";
-import { ChainBadge } from "../../components/ChainBadge";
 import { Icon, type GlyphName } from "../../components/Glyphs";
 import { Balance, Blocks, Feed } from "../../components/Panels";
 import { Stage } from "../../components/Stage";
@@ -20,8 +19,7 @@ function LiveBar({ demo }: { demo: Demo }) {
   const [open, setOpen] = useState(false);
 
   return (
-    <header className="top slim">
-      <ChainBadge demo={demo} />
+    <header className="top slim end">
       <button className="btn ghost small" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
         <Icon name="eye" size={15} />
         What is real here?

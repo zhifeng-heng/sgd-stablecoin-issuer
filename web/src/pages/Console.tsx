@@ -12,6 +12,7 @@ import { roleTitle } from "../components/Account";
 import { Icon, type GlyphName } from "../components/Glyphs";
 import { LoginForm, Nav, Waiting } from "../components/Nav";
 import { Link } from "../router";
+import { ChainBadge } from "../components/ChainBadge";
 import { Alert, useAction } from "../components/ui";
 import { Keys, Partners } from "./console/Admin";
 import { BooksTab, Overview } from "./console/Overview";
@@ -150,7 +151,7 @@ function ArrivalNotice({ arrival, symbol, onReview, onClose }: { arrival: Arriva
   );
 }
 
-function ConsoleBody({ auth, session, tab }: { auth: Auth; session: StaffSession | null; tab: TabKey }) {
+function ConsoleBody({ auth, session, tab, title }: { auth: Auth; session: StaffSession | null; tab: TabKey; title: ReactNode }) {
   const demo = useDemo(auth);
   const act = useAction();
   const presenting = usePresenter().kit !== null;
@@ -182,8 +183,21 @@ function ConsoleBody({ auth, session, tab }: { auth: Auth; session: StaffSession
   ];
   const [arrival, dismissArrival] = useArrival(queue);
 
+  // The page's title, with the chain it runs on at the right, as on the guided demo.
+  const head = (
+    <header className="page-head portal-head">
+      {title}
+      {demo.state && <ChainBadge demo={demo} />}
+    </header>
+  );
+
   if (!demo.state) {
-    return <Waiting offline={demo.link === "offline"} refused={demo.refused} what="Loading the issuer's books, the queue and the blockchain." />;
+    return (
+      <>
+        {head}
+        <Waiting offline={demo.link === "offline"} refused={demo.refused} what="Loading the issuer's books, the queue and the blockchain." />
+      </>
+    );
   }
 
   const state = demo.state;
@@ -220,6 +234,7 @@ function ConsoleBody({ auth, session, tab }: { auth: Auth; session: StaffSession
 
   return (
     <>
+      {head}
       <div className="tabs console-tabs" role="tablist" aria-label="Issuer console">
         {groups.map((g) => {
           const mine = Boolean(session) && rolesOf[g.key] !== null && has(g.key);
@@ -349,28 +364,37 @@ export function ConsolePage() {
   return (
     <div className="app">
       <Nav />
-      <header className="page-head portal-head">
-        <div>
-          <h1>Issuer console</h1>
-          <p>
-            {auth ? "The issuer's back office, live." : "The issuer's back office, live: the books, the approvals, the partners and the coin's own controls."}
-            {!staff && auth && " Watching needs no sign-in here; anything that acts does."}
-          </p>
-        </div>
-        {!auth && (
-          <Link href="/demo" className="btn">
-            <Icon name="spark" size={15} />
-            Guided demo, no sign-in
-            <Icon name="arrow" size={13} />
-          </Link>
-        )}
-      </header>
       {auth ? (
         // Not remounted when the login changes (a locked tab signs in as whoever can use it): the
         // books stay on screen while the new login's snapshot loads, instead of a loading page.
-        <ConsoleBody auth={auth} session={staff} tab={tab} />
+        <ConsoleBody
+          auth={auth}
+          session={staff}
+          tab={tab}
+          title={
+            <div>
+              <h1>Issuer console</h1>
+              <p>
+                The issuer's back office, live.
+                {!staff && " Watching needs no sign-in here; anything that acts does."}
+              </p>
+            </div>
+          }
+        />
       ) : (
-        <main className="dev">
+        <>
+          <header className="page-head portal-head">
+            <div>
+              <h1>Issuer console</h1>
+              <p>The issuer's back office, live: the books, the approvals, the partners and the coin's own controls.</p>
+            </div>
+            <Link href="/demo" className="btn">
+              <Icon name="spark" size={15} />
+              Guided demo, no sign-in
+              <Icon name="arrow" size={13} />
+            </Link>
+          </header>
+          <main className="dev">
           <div className="portal-welcome">
             <LoginForm
               className="key-entry"
@@ -380,6 +404,7 @@ export function ConsolePage() {
             <Inside />
           </div>
         </main>
+        </>
       )}
     </div>
   );
