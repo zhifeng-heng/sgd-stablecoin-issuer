@@ -431,7 +431,8 @@ async function bootBackend({ secrets, staffUsers, fresh }) {
     },
   });
   // On a public chain the issuer first reads the blocks since it last ran (it saves its place as it
-  // goes; the first start reads from the deployment): a free RPC plan does that 10 blocks a request.
+  // goes; the first start reads from the deployment), from the public node, 200 blocks a request.
+  // A long gap is read in the background, so the issuer answers within seconds either way.
   await waitFor("the issuer", async () => (await getJson(`${issuerUrl}/health`)).ok === true, testnet ? 20 * 60_000 : 90_000);
   try {
     await waitFor("the OFAC sanctions list", async () => (await getJson(`${issuerUrl}/health`)).sanctionsLoaded === true, 150_000);

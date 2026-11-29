@@ -261,6 +261,17 @@ from the one Railway generated.
   from a faucet.
 - **Usage.** Railway's project usage page shows the running cost. If it climbs well past $20,
   something is restarting in a loop; check `railway logs`.
+- **RPC plan.** The issuer reads every block (five a second on Base Sepolia) from the free public
+  node in `PUBLIC_RPC_URL`, 200 blocks a request, and spends the RPC plan in `RPC_URL` only on
+  transactions and the reads a flow or a console page makes. When the public node fails three polls
+  in a row, the provider stands in for ten minutes (`chain watcher: ... reading from ...` in the
+  logs). Idle, the issuer makes one provider call a minute.
+- **Pausing.** `railway down --service web -y`, then `issuer`, then `bank` stops them; the database,
+  variables and addresses stay. `railway redeploy --service bank -y`, then `issuer`, then `web`
+  starts them again. The issuer then reads the blocks it missed in the background (about ten
+  minutes per day stopped) and answers meanwhile; `/health` shows `chainWatch.caughtUp: true` when
+  it is done. Wait for that before a demo: until then new coins are missing from the console's
+  holder list.
 
 ## Rotating a secret
 

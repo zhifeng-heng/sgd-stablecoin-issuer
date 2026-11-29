@@ -44,7 +44,7 @@ import { Sanctions } from "./sanctions.ts";
 import * as S from "./schemas.ts";
 import { openStream } from "./sse.ts";
 import { Tracking } from "./tracking.ts";
-import { Mutex } from "./util.ts";
+import { Mutex, rpcHost } from "./util.ts";
 import { parse, registerV1 } from "./v1.ts";
 import { ChainWatcher } from "./watcher.ts";
 
@@ -137,6 +137,9 @@ async function main() {
   const chain = new Chain(config);
   await chain.verify();
   log(`chain ${config.chain.id} (${config.chain.name}) at ${rpcHost(config.chain.rpcUrl)}; ${config.token.symbol} contract ${chain.address}; ${config.chain.confirmations} confirmation(s) per step`);
+  if (chain.watchClient !== chain.client) {
+    log(`chain watcher reads blocks from ${rpcHost(config.chain.watchRpcUrl)}, ${config.chain.watchLogChunkBlocks} at a time; ${rpcHost(config.chain.rpcUrl)} stands in when it fails`);
+  }
 
   const bank = new BankClient(config.bank.baseUrl, config.bank.apiKey);
   const trustAccountId = await ensureTrustAccount(db, bank, config);
@@ -339,6 +342,7 @@ async function main() {
     chainId: config.chain.id,
     contract: chain.address,
     sanctionsLoaded: sanctions.loaded,
+    chainWatch: watcher.status,
     presenterMode: config.presenterMode,
     presenterKit: presenter.enabled,
     hosted: config.hosted,
@@ -677,12 +681,3 @@ main().catch((error) => {
   console.error(`Issuer failed to start: ${errorMessage(error)}`);
   process.exit(1);
 });
-
-/** Host only: RPC URLs from providers carry an API key in the path or query, which must not reach the logs. */
-function rpcHost(url: string): string {
-  try {
-    return new URL(url).host;
-  } catch {
-    return "(unparseable RPC URL)";
-  }
-}

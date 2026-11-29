@@ -227,6 +227,14 @@ export function loadConfig() {
   const known = KNOWN_CHAINS[chainId];
   const confirmations = Math.max(1, intEnv("CONFIRMATIONS", isLocalDevnet ? 1 : 2));
   const blockTimeSeconds = floatEnv("BLOCK_TIME_SECONDS", known?.blockTimeSeconds ?? 12);
+  const publicRpcUrl = process.env.PUBLIC_RPC_URL || rpcUrl;
+  const logChunkBlocks = Math.max(1, intEnv("LOG_CHUNK_BLOCKS", isLocalDevnet ? 5_000 : 500));
+  // The chain watcher reads every block, all day. On a public chain it reads from the free public node
+  // (the one browsers use) rather than the RPC provider, whose free plan would be spent on that alone:
+  // on Base Sepolia, 5 blocks a second at 10 blocks per eth_getLogs is 43,200 calls a day.
+  const watchRpcUrl = isLocalDevnet ? rpcUrl : process.env.WATCH_RPC_URL ? urlEnv("WATCH_RPC_URL", "") : publicRpcUrl;
+  // 200 is the range the public Base node accepts per eth_getLogs (measured 29 Nov 2026).
+  const watchLogChunkBlocks = Math.max(1, intEnv("WATCH_LOG_CHUNK_BLOCKS", watchRpcUrl === rpcUrl ? logChunkBlocks : 200));
 
   const deploymentFile = path.resolve(
     process.env.DEPLOYMENT_FILE ?? path.join(projectRoot, "contracts/deployments", `${chainId}.json`),
@@ -296,7 +304,11 @@ export function loadConfig() {
       name: process.env.CHAIN_NAME || known?.name || `Chain ${chainId}`,
       rpcUrl,
       /** Handed to the browser for direct chain reads. */
-      publicRpcUrl: process.env.PUBLIC_RPC_URL || rpcUrl,
+      publicRpcUrl,
+      /** Where the chain watcher reads blocks and logs; `rpcUrl` stands in when it fails. */
+      watchRpcUrl,
+      /** Largest eth_getLogs block range asked of `watchRpcUrl`; halved automatically when it refuses. */
+      watchLogChunkBlocks,
       isLocalDevnet,
       isKnownPublicChain: known?.isPublic ?? false,
       blockTimeSeconds,
@@ -305,8 +317,8 @@ export function loadConfig() {
       explorerAddressUrl: process.env.EXPLORER_ADDRESS_URL || known?.explorerAddressUrl || null,
       /** How often to look for a new block. */
       pollMs: intEnv("CHAIN_POLL_MS", isLocalDevnet ? 250 : 2000),
-      /** Largest eth_getLogs block range asked for; halved automatically when a provider refuses. */
-      logChunkBlocks: Math.max(1, intEnv("LOG_CHUNK_BLOCKS", isLocalDevnet ? 5_000 : 500)),
+      /** Largest eth_getLogs block range asked of `rpcUrl`; halved automatically when a provider refuses. */
+      logChunkBlocks,
       /** Fixed gas limit for the deliberately failing guard transaction, which cannot be estimated. */
       guardGasLimit: 300_000n,
       receiptTimeoutMs: intEnv("RECEIPT_TIMEOUT_MS", 180_000),
@@ -374,6 +386,12 @@ export function loadConfig() {
       downloadTimeoutMs: 60_000,
     },
     sweepMs: intEnv("SWEEP_MS", 3_000),
+    /**
+     * How often the safety net compares the on-chain reserve figure with the bank (one eth_call each
+     * time). Every sweep on the local chain; once a minute elsewhere, where each call counts against
+     * the RPC plan. Cash leaving the trust account lowers the figure at once either way.
+     */
+    attestationWatchdogMs: intEnv("ATTESTATION_WATCHDOG_SECONDS", isLocalDevnet ? 0 : 60) * 1000,
     /** Optional: log each signing key's gas balance as JSON at this interval, for a log metric filter. 0 = off. */
     gasMetricIntervalMs: intEnv("GAS_METRIC_INTERVAL_SECONDS", 0) * 1000,
     recentEventsLimit: 200,

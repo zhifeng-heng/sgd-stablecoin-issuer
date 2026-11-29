@@ -58,6 +58,8 @@ const ACCESS_ROLES: Partial<Record<RoleName, Hex>> = {
 
 export class Chain {
   readonly client: PublicClient;
+  /** Where the chain watcher reads blocks and logs (config.chain.watchRpcUrl); `client` itself when that is the same node. */
+  readonly watchClient: PublicClient;
   readonly abi: Abi;
   readonly address: Hex;
   readonly roles: RoleAddresses;
@@ -85,6 +87,15 @@ export class Chain {
       transport: http(config.chain.rpcUrl, { timeout: 20_000, retryCount: config.chain.isLocalDevnet ? 2 : 5, retryDelay: 300 }),
       pollingInterval: config.chain.pollMs,
     }) as PublicClient;
+    // The watcher's own node. Few retries here: the watcher backs off by itself and falls back to `client`.
+    this.watchClient =
+      config.chain.watchRpcUrl === config.chain.rpcUrl
+        ? this.client
+        : (createPublicClient({
+            chain,
+            transport: http(config.chain.watchRpcUrl, { timeout: 20_000, retryCount: 2, retryDelay: 500 }),
+            pollingInterval: config.chain.pollMs,
+          }) as PublicClient);
 
     // Throws when dev keys would be used off the local chain.
     const { accounts, usingDevKeys } = loadRoleAccounts(config.chain.id);

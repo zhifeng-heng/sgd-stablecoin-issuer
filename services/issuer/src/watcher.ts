@@ -11,15 +11,21 @@
  *  - Only blocks that are `confirmations` deep are indexed, so the holder list agrees with the steps
  *    that count a transaction as done after that many confirmations.
  *  - RPC failures are retried with backoff; the cursor only moves forward after a range was applied.
+ *  - Reads from its own node (config.chain.watchRpcUrl): on a public chain the free public node, so
+ *    that reading every block does not spend the RPC provider's plan. After a few failed polls in a
+ *    row it reads from the provider (config.chain.rpcUrl) for a while, then tries its own node again.
+ *  - At start-up a short gap is read before the service answers; a long one (the service was stopped
+ *    for hours) is read in the background, and the holder list stays as of the last block read until
+ *    it is done.
  *
  * Reorganisations are not handled: a block once indexed is assumed final (prototype level).
  */
 import { decodeEventLog, getAddress, parseAbiItem } from "viem";
-import type { Log } from "viem";
+import type { Log, PublicClient } from "viem";
 import type { BlockInfo, Hex, Holder } from "../../../shared/types.ts";
 import type { App } from "./app.ts";
 import { errorMessage } from "./errors.ts";
-import { sleep } from "./util.ts";
+import { rpcHost, sleep } from "./util.ts";
 import { unitsToCents } from "./money.ts";
 
 const TRANSFER = parseAbiItem("event Transfer(address indexed from, address indexed to, uint256 value)");
@@ -40,6 +46,23 @@ function isRangeError(error: unknown): boolean {
 
 /** How often the watcher's place is saved while it runs (it is always saved after start-up). */
 const SAVE_EVERY_MS = 15_000;
+/** Failed polls in a row on the watcher's own node before it reads from the RPC provider instead. */
+const FALL_BACK_AFTER_FAILURES = 3;
+/** How long it then reads from the provider before trying its own node again. */
+const FALL_BACK_FOR_MS = 10 * 60_000;
+/** At start-up, a gap of at most this many chunks is read before the service answers. */
+const READ_BEFORE_ANSWERING_CHUNKS = 20n;
+/** A saved place this far past the node's head is kept: two nodes of one chain can be a few blocks apart. */
+const NODE_LAG_TOLERANCE_BLOCKS = 1_000n;
+
+/** A node the watcher reads logs and blocks from. */
+interface LogSource {
+  /** For log lines (never the full URL, which can carry a key). */
+  host: string;
+  client: PublicClient;
+  /** Largest block range asked for; halved when the node refuses one. */
+  chunk: bigint;
+}
 
 export class ChainWatcher {
   /** Token balances in base units by lowercased address, built purely from Transfer logs. */
@@ -51,7 +74,16 @@ export class ChainWatcher {
   private inFlight: Promise<void> | null = null;
   private failures = 0;
   private notBefore = 0;
-  private chunk: bigint;
+  /** The watcher's own node first, then the RPC provider when that is a different node. */
+  private readonly sources: LogSource[];
+  private using = 0;
+  private backToOwnNodeAt = 0;
+  /** False while the start-up catch-up is still reading; the holder list is then as of `cursor`. */
+  private caughtUp = false;
+  private catchingUpInBackground = false;
+  private syncStart = 0n;
+  private syncTarget = 0n;
+  private nextReport = 0n;
   /** Highest block number streamed so far: blocks are always streamed in increasing order. */
   private streamedUpTo = 0n;
   private lastHeadStreamedAt = 0;
@@ -63,7 +95,11 @@ export class ChainWatcher {
   private savedAt = 0;
 
   constructor(private readonly app: App) {
-    this.chunk = BigInt(app.config.chain.logChunkBlocks);
+    const { chain, config } = app;
+    this.sources = [{ host: rpcHost(config.chain.watchRpcUrl), client: chain.watchClient, chunk: BigInt(config.chain.watchLogChunkBlocks) }];
+    if (chain.watchClient !== chain.client) {
+      this.sources.push({ host: rpcHost(config.chain.rpcUrl), client: chain.client, chunk: BigInt(config.chain.logChunkBlocks) });
+    }
     app.chain.onReceipt((receipt) => {
       if (receipt.status !== "success") this.noted.add(receipt.blockNumber);
     });
@@ -74,13 +110,22 @@ export class ChainWatcher {
     return this.latest;
   }
 
+  /** For /health: whether the start-up catch-up is done, and the last block read. */
+  get status(): { caughtUp: boolean; block: number } {
+    return { caughtUp: this.caughtUp, block: Number(this.cursor) };
+  }
+
   private get local(): boolean {
     return this.app.config.chain.isLocalDevnet;
   }
 
+  private get source(): LogSource {
+    return this.sources[this.using];
+  }
+
   /** Newest block that has the configured number of confirmations. */
   private async confirmedHead(): Promise<bigint> {
-    const head = await this.app.chain.client.getBlockNumber();
+    const head = await this.source.client.getBlockNumber();
     const lag = BigInt(this.app.config.chain.confirmations - 1);
     return head > lag ? head - lag : 0n;
   }
@@ -119,34 +164,73 @@ export class ChainWatcher {
 
   /**
    * Indexes everything up to the confirmed head: from where a previous run saved its place, or from
-   * the deployment block on a first run. A long way behind, it says how far it has got as it goes.
+   * the deployment block on a first run. A short gap is read before this returns. A long one (after
+   * the service was stopped for hours, which on Base Sepolia is hundreds of thousands of blocks) is
+   * read in the background, because a host's health check gives up on a service that does not answer
+   * within minutes. Polling waits for it; the holder list is as of the last block read until it is done.
    */
   async init(): Promise<void> {
     const head = await this.confirmedHead();
     const deployed = BigInt(this.app.config.deployment.deploymentBlock);
     const saved = await this.loadSaved();
-    let start = deployed;
-    if (saved && saved.cursor >= deployed - 1n && saved.cursor <= head) {
+    this.cursor = deployed - 1n;
+    // A place beyond the head means another chain under the same address (a restarted local devnet),
+    // except for the few blocks two nodes of one public chain can be apart.
+    const tolerance = this.local ? 0n : NODE_LAG_TOLERANCE_BLOCKS;
+    if (saved && saved.cursor >= deployed - 1n && saved.cursor <= head + tolerance) {
       this.balances = saved.balances;
-      start = saved.cursor + 1n;
-      this.app.log(`chain watcher: carrying on from block ${saved.cursor} (saved ${saved.savedAt}); ${head - saved.cursor} new block(s) to read`);
+      this.cursor = saved.cursor;
+      this.savedCursor = saved.cursor;
+      const behind = head > saved.cursor ? head - saved.cursor : 0n;
+      this.app.log(`chain watcher: carrying on from block ${saved.cursor} (saved ${saved.savedAt}); ${behind} new block(s) to read`);
     }
-    const total = head >= start ? head - start + 1n : 0n;
-    let nextReport = total > 2_000n ? 10n : 101n;
-    let from = start;
-    while (from <= head) {
-      const end = await this.applyRange(from, head);
-      from = end + 1n;
-      const done = ((end - start + 1n) * 100n) / (total || 1n);
-      if (done >= nextReport) {
-        this.app.log(`chain watcher: catching up, ${done}% of ${total} blocks read`);
-        nextReport = done + 10n;
-      }
-    }
-    this.cursor = head;
-    await this.save();
+    this.syncStart = this.cursor;
+    this.syncTarget = head;
     this.streamedUpTo = head;
     this.latest = await this.blockInfo(head);
+    const behind = head > this.cursor ? head - this.cursor : 0n;
+    this.nextReport = behind > 2_000n ? 10n : 101n;
+    if (this.local || behind <= this.source.chunk * READ_BEFORE_ANSWERING_CHUNKS) {
+      await this.readUpTo(head);
+      return;
+    }
+    this.catchingUpInBackground = true;
+    this.app.log(
+      `chain watcher: ${behind} blocks to read from ${this.source.host}, in the background; the service answers meanwhile, with the holder list as of block ${this.cursor} until it is done`,
+    );
+    this.inFlight = this.readUpTo(head)
+      .catch((error) => {
+        this.app.warn(`chain watcher: catching up paused at block ${this.cursor} (${errorMessage(error)}); polling carries on from there`);
+      })
+      .finally(() => {
+        this.inFlight = null;
+      });
+  }
+
+  /** Reads and applies every block after the cursor up to `target`, one chunk at a time. */
+  private async readUpTo(target: bigint): Promise<void> {
+    while (this.cursor < target) {
+      this.cursor = await this.applyRange(this.cursor + 1n, target);
+      await this.progressed();
+    }
+    await this.progressed(true);
+  }
+
+  /** After each chunk: saves the place now and then, reports a long catch-up's progress, notes when it is done. */
+  private async progressed(saveNow = false): Promise<void> {
+    if (saveNow || Date.now() - this.savedAt >= SAVE_EVERY_MS) await this.save();
+    if (this.caughtUp) return;
+    if (this.cursor >= this.syncTarget) {
+      this.caughtUp = true;
+      if (this.catchingUpInBackground) this.app.log(`chain watcher: caught up to block ${this.cursor}; the holder list is current`);
+      return;
+    }
+    const total = this.syncTarget - this.syncStart;
+    const done = ((this.cursor - this.syncStart) * 100n) / (total || 1n);
+    if (done >= this.nextReport) {
+      this.app.log(`chain watcher: catching up, ${done}% of ${total} blocks read`);
+      this.nextReport = done + 10n;
+    }
   }
 
   start(): void {
@@ -158,7 +242,7 @@ export class ChainWatcher {
   }
 
   private async blockInfo(number: bigint): Promise<BlockInfo> {
-    const block = await this.app.chain.client.getBlock({ blockNumber: number });
+    const block = await this.source.client.getBlock({ blockNumber: number });
     return {
       number: Number(block.number),
       hash: block.hash as Hex,
@@ -174,10 +258,11 @@ export class ChainWatcher {
    */
   private async applyRange(from: bigint, to: bigint, onLogs?: (logs: Log[]) => void): Promise<bigint> {
     for (;;) {
-      const end = from + this.chunk - 1n < to ? from + this.chunk - 1n : to;
+      const source = this.source;
+      const end = from + source.chunk - 1n < to ? from + source.chunk - 1n : to;
       let logs: Log[];
       try {
-        logs = await this.app.chain.client.getLogs({ address: this.app.chain.address, fromBlock: from, toBlock: end });
+        logs = await source.client.getLogs({ address: this.app.chain.address, fromBlock: from, toBlock: end });
         this.slowDowns = 0;
       } catch (error) {
         if (isRateLimit(error) && this.slowDowns < 30) {
@@ -186,9 +271,9 @@ export class ChainWatcher {
           await sleep(Math.min(15_000, 500 * 2 ** Math.min(this.slowDowns, 5)));
           continue;
         }
-        if (this.chunk > 1n && isRangeError(error)) {
-          this.chunk = this.chunk / 2n > 0n ? this.chunk / 2n : 1n;
-          this.app.warn(`chain watcher: provider refused a log range (${errorMessage(error)}); now asking for ${this.chunk} blocks at a time`);
+        if (source.chunk > 1n && isRangeError(error)) {
+          source.chunk = source.chunk / 2n > 0n ? source.chunk / 2n : 1n;
+          this.app.warn(`chain watcher: ${source.host} refused a log range (${errorMessage(error)}); now asking it for ${source.chunk} blocks at a time`);
           continue;
         }
         throw error;
@@ -239,6 +324,10 @@ export class ChainWatcher {
 
   private async pollOnce(): Promise<void> {
     if (Date.now() < this.notBefore) return;
+    if (this.using > 0 && Date.now() >= this.backToOwnNodeAt) {
+      this.using = 0;
+      this.app.log(`chain watcher: reading from ${this.source.host} again`);
+    }
     try {
       const head = await this.confirmedHead();
       if (this.local) {
@@ -261,8 +350,12 @@ export class ChainWatcher {
             if (n >= from && n <= end) ours.add(n);
             if (n <= end) this.noted.delete(n);
           }
-          for (const n of [...ours].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))) this.stream(await this.blockInfo(n));
+          for (const n of [...ours].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))) {
+            // Blocks from before start-up were never live news; only newer ones are streamed.
+            if (n > this.streamedUpTo) this.stream(await this.blockInfo(n));
+          }
           this.cursor = end;
+          await this.progressed();
         }
         const everyMs = Math.max(2_000, this.app.config.chain.blockTimeSeconds * 1000);
         if (head > this.streamedUpTo && Date.now() - this.lastHeadStreamedAt >= everyMs) {
@@ -274,9 +367,19 @@ export class ChainWatcher {
         this.failures = 0;
         this.app.log("chain watcher: node reachable again");
       }
-      if (Date.now() - this.savedAt >= SAVE_EVERY_MS) await this.save();
+      await this.progressed();
     } catch (error) {
       this.failures++;
+      if (this.using === 0 && this.sources.length > 1 && this.failures >= FALL_BACK_AFTER_FAILURES) {
+        this.using = 1;
+        this.backToOwnNodeAt = Date.now() + FALL_BACK_FOR_MS;
+        this.app.warn(
+          `chain watcher: ${this.sources[0].host} failed ${this.failures} times in a row (${errorMessage(error)}); reading from ${this.source.host} for the next ${FALL_BACK_FOR_MS / 60_000} minutes`,
+        );
+        this.failures = 0;
+        this.notBefore = 0;
+        return;
+      }
       const backoff = Math.min(MAX_BACKOFF_MS, this.app.config.chain.pollMs * 2 ** Math.min(this.failures, 6));
       this.notBefore = Date.now() + backoff;
       if (this.failures === 1 || this.failures % 10 === 0) {
@@ -287,7 +390,10 @@ export class ChainWatcher {
 
   /** Everyone with a non-zero balance, largest first; frozen status is read from the contract. */
   async holders(): Promise<Holder[]> {
-    await this.catchUp();
+    // During a long start-up catch-up the list is as of the last block read; waiting would hold every
+    // page for minutes. While the issuer was stopped it minted and burned nothing, so the list is out
+    // only by transfers between wallets; mints made during the catch-up show once it is done.
+    if (this.caughtUp) await this.catchUp();
     const entries = [...this.balances.entries()].filter(([, units]) => units > 0n);
     const wallets = await this.app.db.query<{ customer_id: string; wallet: string }>(
       "SELECT customer_id, lower(address) AS wallet FROM customer_wallets WHERE status = 'active'",

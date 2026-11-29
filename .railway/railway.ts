@@ -108,6 +108,7 @@ export default defineRailway(() => {
       // Set it by hand in Railway when you want it; unset, the presenter kit is off.
       PRESENTER_CODE: preserve(),
       // A free RPC plan reads chain logs 10 blocks at a time; npm run railway:vars sets these from the keys file.
+      // The watcher reads every block from PUBLIC_RPC_URL instead (200 at a time) and uses RPC_URL only when that fails.
       LOG_CHUNK_BLOCKS: preserve(),
       LOW_GAS_WEI: preserve(),
       RPC_URL: preserve(),

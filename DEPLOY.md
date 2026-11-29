@@ -241,7 +241,7 @@ docker compose up -d --build
 |---|---|
 | Browser says the certificate is invalid; Caddy logs mention "challenge" | The DNS names do not point at this server yet, or port 80 is blocked by the provider's firewall. |
 | `sanctionsLoaded` stays false | The server cannot reach treasury.gov. Onboarding and minting are refused until it can (fail closed). The issuer keeps retrying. |
-| Issuer log: `chain watcher: provider refused a log range` | Normal on free RPC plans. It halves the range by itself. Set `LOG_CHUNK_BLOCKS=10` to start small. |
+| Issuer log: `chain watcher: ... refused a log range` | Normal. It halves the range by itself. The watcher reads blocks from `PUBLIC_RPC_URL` (200 at a time), and from `RPC_URL` only when that fails; set `LOG_CHUNK_BLOCKS=10` for a free RPC plan. |
 | Issuer log: `... Too Many Requests` | The RPC plan's rate limit. Steps retry with backoff. A higher `CHAIN_POLL_MS` (for example 4000) makes fewer calls. |
 | Issuer refuses: `This database holds the books for contract ...` | The deployment record changed but the databases did not. See "Starting over". |
 | Issuer refuses: `... is a Hardhat dev key` | One of the keys in `.env` is a public development key. Use the keys from `npm run keys:new`. |

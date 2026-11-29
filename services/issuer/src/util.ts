@@ -43,6 +43,15 @@ export function timingSafeEqualStrings(a: string, b: string): boolean {
   return crypto.timingSafeEqual(left, right);
 }
 
+/** Host only: RPC URLs from providers carry an API key in the path or query, which must not reach the logs. */
+export function rpcHost(url: string): string {
+  try {
+    return new URL(url).host;
+  } catch {
+    return "(unparseable RPC URL)";
+  }
+}
+
 export function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
